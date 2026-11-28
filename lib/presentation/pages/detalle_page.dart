@@ -2,7 +2,10 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 import '../../core/utils/fechas.dart';
+import '../../domain/entities/nuevo_pendiente.dart';
 import '../state/panel_notifier.dart';
+import '../widgets/texto_enlazado.dart';
+import 'formulario_page.dart';
 
 /// Detalle de un pendiente: estado, fecha, checklist y comentarios.
 class DetallePage extends StatefulWidget {
@@ -37,6 +40,23 @@ class _DetallePageState extends State<DetallePage> {
     if (fecha != null) await estado.reprogramar(p, fecha);
   }
 
+  void _duplicar(BuildContext context) {
+    final estado = context.read<PanelNotifier>();
+    final p = estado.actual(widget.tarea);
+    final panel = estado.panel;
+    if (p == null || panel == null) return;
+    final personas = estado.personal.involucradas(p.responsables);
+    Navigator.of(context).push(MaterialPageRoute<void>(
+      builder: (_) => FormularioPage(
+        inicial: NuevoPendiente.copiaDe(
+          p,
+          responsables: personas.isEmpty ? [estado.personal.personas.first] : personas,
+          estadoInicial: panel.configuracion.opciones.estados.first,
+        ),
+      ),
+    ));
+  }
+
   @override
   Widget build(BuildContext context) {
     final estado = context.watch<PanelNotifier>();
@@ -46,11 +66,32 @@ class _DetallePageState extends State<DetallePage> {
     }
     final estados = estado.panel?.configuracion.opciones.estados ?? const <String>[];
     return Scaffold(
-      appBar: AppBar(title: Text(p.tarea, overflow: TextOverflow.ellipsis)),
+      appBar: AppBar(
+        title: Text(p.tarea, overflow: TextOverflow.ellipsis),
+        actions: [
+          IconButton(icon: const Icon(Icons.copy_all), tooltip: 'Duplicar', onPressed: () => _duplicar(context)),
+        ],
+      ),
       body: ListView(
         padding: const EdgeInsets.all(16),
         children: [
           Text(p.responsables.join(', '), style: Theme.of(context).textTheme.bodyMedium),
+          if (p.estaEstancada(DateTime.now()))
+            Padding(
+              padding: const EdgeInsets.only(top: 8),
+              child: Text('⏳ Sin cambios desde hace ${p.diasSinCambio(DateTime.now())} días',
+                  style: TextStyle(color: Theme.of(context).colorScheme.tertiary)),
+            ),
+          if (p.estaBloqueada && p.bloqueo != null)
+            ListTile(
+              contentPadding: EdgeInsets.zero,
+              leading: const Icon(Icons.block),
+              title: Text(p.bloqueo!.motivo.isEmpty ? 'En espera' : p.bloqueo!.motivo),
+              subtitle: Text([
+                if (p.bloqueo!.quien.isNotEmpty) 'Desbloquea: ${p.bloqueo!.quien}',
+                if (p.bloqueo!.tieneDependencia) 'Espera a: ${p.bloqueo!.dependeDe}',
+              ].join(' · ')),
+            ),
           const SizedBox(height: 12),
           DropdownButtonFormField<String>(
             value: estados.contains(p.estado) ? p.estado : null,
@@ -69,7 +110,12 @@ class _DetallePageState extends State<DetallePage> {
             onTap: () => _elegirFecha(context),
           ),
           if (p.local.isNotEmpty) ListTile(contentPadding: EdgeInsets.zero, leading: const Icon(Icons.place), title: Text(p.local)),
-          if (p.notas.isNotEmpty) ListTile(contentPadding: EdgeInsets.zero, leading: const Icon(Icons.notes), title: Text(p.notas)),
+          if (p.notas.isNotEmpty)
+            ListTile(
+              contentPadding: EdgeInsets.zero,
+              leading: const Icon(Icons.notes),
+              title: TextoEnlazado(p.notas, personal: estado.personal.nombres),
+            ),
           if (p.checklist.isNotEmpty) ...[
             const Divider(),
             Text('Checklist (${p.pasosHechos}/${p.checklist.length})', style: Theme.of(context).textTheme.titleMedium),
@@ -87,7 +133,7 @@ class _DetallePageState extends State<DetallePage> {
           for (final c in p.comentarios)
             ListTile(
               contentPadding: EdgeInsets.zero,
-              title: Text(c.texto),
+              title: TextoEnlazado(c.texto, personal: estado.personal.nombres),
               subtitle: Text('${c.autor} · ${c.fecha.replaceFirst('T', ' ')}'),
             ),
           Row(
@@ -96,7 +142,7 @@ class _DetallePageState extends State<DetallePage> {
                 child: TextField(
                   controller: _comentario,
                   maxLength: 500,
-                  decoration: const InputDecoration(hintText: 'Escribe un comentario', counterText: ''),
+                  decoration: const InputDecoration(hintText: 'Comentario (usa @nombre para avisar)', counterText: ''),
                 ),
               ),
               IconButton(

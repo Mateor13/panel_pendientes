@@ -5,6 +5,7 @@ import '../state/panel_notifier.dart';
 import 'ajustes_page.dart';
 import 'calendario_page.dart';
 import 'formulario_page.dart';
+import 'hoy_page.dart';
 import 'lista_page.dart';
 import 'tablero_page.dart';
 
@@ -18,12 +19,16 @@ class HomePage extends StatefulWidget {
 class _HomePageState extends State<HomePage> {
   int _indice = 0;
 
-  static const _paginas = <Widget>[CalendarioPage(), ListaPage(), TableroPage()];
+  static const _paginas = <Widget>[HoyPage(), CalendarioPage(), ListaPage(), TableroPage()];
 
   @override
   void initState() {
     super.initState();
-    WidgetsBinding.instance.addPostFrameCallback((_) => context.read<PanelNotifier>().cargar());
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      final estado = context.read<PanelNotifier>();
+      estado.cargarPreferencias();
+      estado.cargar();
+    });
   }
 
   @override
@@ -33,6 +38,11 @@ class _HomePageState extends State<HomePage> {
       appBar: AppBar(
         title: const Text('Pendientes'),
         actions: [
+          IconButton(
+            icon: Icon(estado.compacto ? Icons.view_agenda : Icons.view_agenda_outlined),
+            tooltip: 'Modo compacto',
+            onPressed: estado.alternarCompacto,
+          ),
           IconButton(icon: const Icon(Icons.refresh), tooltip: 'Actualizar', onPressed: estado.cargar),
           IconButton(
             icon: const Icon(Icons.settings),
@@ -44,6 +54,12 @@ class _HomePageState extends State<HomePage> {
       ),
       body: Column(
         children: [
+          if (estado.mostrandoCopia)
+            const MaterialBanner(
+              content: Text('Sin conexión: se muestra la última copia guardada. Los cambios necesitan conexión.'),
+              leading: Icon(Icons.cloud_off),
+              actions: [SizedBox.shrink()],
+            ),
           if (estado.error != null)
             MaterialBanner(
               content: Text(estado.error!),
@@ -67,6 +83,7 @@ class _HomePageState extends State<HomePage> {
         selectedIndex: _indice,
         onDestinationSelected: (i) => setState(() => _indice = i),
         destinations: const [
+          NavigationDestination(icon: Icon(Icons.today), label: 'Hoy'),
           NavigationDestination(icon: Icon(Icons.calendar_month), label: 'Calendario'),
           NavigationDestination(icon: Icon(Icons.list), label: 'Lista'),
           NavigationDestination(icon: Icon(Icons.view_kanban), label: 'Tablero'),

@@ -1,3 +1,4 @@
+import 'bloqueo.dart';
 import 'checklist_item.dart';
 import 'comentario.dart';
 
@@ -18,6 +19,8 @@ class Pendiente {
     this.checklist = const [],
     this.etiquetas = const [],
     this.comentarios = const [],
+    this.ultimoCambio,
+    this.bloqueo,
   });
 
   final String tarea;
@@ -42,6 +45,10 @@ class Pendiente {
   final List<String> etiquetas;
   final List<Comentario> comentarios;
 
+  /// Día del último cambio del historial (null si no hay historial).
+  final DateTime? ultimoCambio;
+  final Bloqueo? bloqueo;
+
   bool get estaCompletada => estado.toLowerCase() == 'completada';
   bool get estaAbierta => estado.isNotEmpty && !estaCompletada;
 
@@ -50,6 +57,23 @@ class Pendiente {
   /// Una persona ve sus pendientes y las compartidas donde participa.
   bool perteneceA(String persona) =>
       grupo == persona || (esCompartida && involucradas.contains(persona));
+
+  static const diasParaEstancada = 7;
+
+  /// Días desde el último cambio. null si no hay historial.
+  int? diasSinCambio(DateTime hoy) {
+    final u = ultimoCambio;
+    if (u == null) return null;
+    return DateTime(hoy.year, hoy.month, hoy.day).difference(DateTime(u.year, u.month, u.day)).inDays;
+  }
+
+  /// Abierta, ya empezada y sin cambios desde hace una semana o más.
+  bool estaEstancada(DateTime hoy) {
+    final d = diasSinCambio(hoy);
+    return estaAbierta && estado.toLowerCase() != 'no iniciada' && d != null && d >= diasParaEstancada;
+  }
+
+  bool get estaBloqueada => estado.toLowerCase() == 'bloqueada';
 
   bool estaVencida(DateTime hoy) {
     final f = fecha;
@@ -82,5 +106,7 @@ class Pendiente {
         checklist: checklist ?? this.checklist,
         etiquetas: etiquetas,
         comentarios: comentarios ?? this.comentarios,
+        ultimoCambio: ultimoCambio,
+        bloqueo: bloqueo,
       );
 }

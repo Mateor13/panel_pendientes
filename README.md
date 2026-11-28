@@ -33,6 +33,23 @@ La agenda (Calendario) y «Todos los pendientes» (Lista) muestran la misma barr
 prioridad, local, fecha (con rango) y etiqueta. Los dos leen el mismo `FiltroPendientes` del `PanelNotifier`, así que
 un cambio en una pantalla se ve en la otra. El tablero también los usa, salvo el de estado (cada columna ya es un estado).
 
+## Orden y seguimiento
+
+- **Hoy** (primera pestaña): vencidos, para hoy, prioridad alta sin fecha, sin movimiento hace 7+ días y bloqueados cuya
+  dependencia ya terminó; cifras de la semana y carga por persona (verde hasta 5 abiertos, ámbar hasta 10, rojo más de 10).
+- **Lista:** agrupar por estado, persona, local, prioridad, etiqueta o fecha. Mantén pulsada una fila para seleccionar varias
+  y cambiar estado, prioridad, fecha o responsable de una vez.
+- **Tablero:** columnas por estado o por persona.
+- **Plantillas** (en el formulario, hasta 6, se guardan en el dispositivo) y **duplicar** desde el detalle.
+- **Franja de color** por prioridad, **modo compacto** (botón de la barra superior), enlaces tocables y @menciones en notas y comentarios.
+- **Sin conexión:** se muestra la última copia del panel; para cambiar algo hace falta conexión.
+
+Requiere el `Code.gs` nuevo (la API manda `ultimoCambio` y `bloqueo`). Android: `url_launcher` necesita en
+`AndroidManifest.xml` un `<queries>` con `android.intent.action.VIEW` y esquema `https`.
+
+No incluido: notificaciones push en el teléfono, foto desde la cámara y widget de pantalla de inicio (necesitan
+configuración nativa de Android/iOS). Los recordatorios por correo los manda el panel (Ajustes del panel web).
+
 ## Arquitectura (clean architecture)
 
 ```

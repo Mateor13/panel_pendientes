@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 import '../../domain/entities/pendiente.dart';
+import '../../domain/entities/personal.dart';
 import '../state/panel_notifier.dart';
 import '../widgets/colores.dart';
 import '../widgets/barra_filtros.dart';
@@ -15,19 +16,35 @@ class TableroPage extends StatelessWidget {
   Widget build(BuildContext context) {
     final estado = context.watch<PanelNotifier>();
     final estados = estado.panel?.configuracion.opciones.estados ?? const <String>[];
-    final visibles = estado.filtrados(ignorarEstado: true);
+    final porPersona = estado.columnasPorPersona;
+    final visibles = estado.filtrados(ignorarEstado: !porPersona);
+    final columnas = porPersona ? [...estado.personal.nombres, Personal.compartidas] : estados;
     return Column(
       children: [
-        const BarraFiltros(ocultarEstado: true),
+        BarraFiltros(ocultarEstado: !porPersona),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(12, 0, 12, 4),
+          child: SegmentedButton<bool>(
+            showSelectedIcon: false,
+            segments: const [
+              ButtonSegment(value: false, label: Text('Por estado')),
+              ButtonSegment(value: true, label: Text('Por persona')),
+            ],
+            selected: {porPersona},
+            onSelectionChanged: (v) => context.read<PanelNotifier>().cambiarColumnas(porPersona: v.first),
+          ),
+        ),
         Expanded(
           child: ListView(
             scrollDirection: Axis.horizontal,
             padding: const EdgeInsets.all(8),
             children: [
-              for (final e in estados)
+              for (final c in columnas)
                 _Columna(
-                  estado: e,
-                  pendientes: visibles.where((p) => p.estado == e).toList(),
+                  titulo: c,
+                  // Por persona no se puede soltar: cambiar de columna sería cambiar de responsable.
+                  aceptaSoltar: !porPersona,
+                  pendientes: visibles.where((p) => porPersona ? p.grupo == c : p.estado == c).toList(),
                 ),
             ],
           ),
@@ -38,16 +55,17 @@ class TableroPage extends StatelessWidget {
 }
 
 class _Columna extends StatelessWidget {
-  const _Columna({required this.estado, required this.pendientes});
+  const _Columna({required this.titulo, required this.pendientes, required this.aceptaSoltar});
 
-  final String estado;
+  final String titulo;
   final List<Pendiente> pendientes;
+  final bool aceptaSoltar;
 
   @override
   Widget build(BuildContext context) {
     return DragTarget<Pendiente>(
-      onWillAcceptWithDetails: (d) => d.data.estado != estado,
-      onAcceptWithDetails: (d) => context.read<PanelNotifier>().cambiarEstado(d.data, estado),
+      onWillAcceptWithDetails: (d) => aceptaSoltar && d.data.estado != titulo,
+      onAcceptWithDetails: (d) => context.read<PanelNotifier>().cambiarEstado(d.data, titulo),
       builder: (context, candidatos, _) => Container(
         width: 260,
         margin: const EdgeInsets.symmetric(horizontal: 4),
@@ -61,7 +79,7 @@ class _Columna extends StatelessWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text('$estado · ${pendientes.length}', style: Theme.of(context).textTheme.titleSmall),
+            Text('$titulo · ${pendientes.length}', style: Theme.of(context).textTheme.titleSmall),
             const SizedBox(height: 8),
             Expanded(
               child: ListView(

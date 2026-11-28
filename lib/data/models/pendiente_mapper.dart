@@ -1,4 +1,5 @@
 import '../../core/utils/fechas.dart';
+import '../../domain/entities/bloqueo.dart';
 import '../../domain/entities/checklist_item.dart';
 import '../../domain/entities/comentario.dart';
 import '../../domain/entities/configuracion.dart';
@@ -45,7 +46,14 @@ class PendienteMapper {
       checklist: checklist,
       etiquetas: _textos(j['etiquetas']),
       comentarios: comentarios,
+      ultimoCambio: parsearFechaIso('${j['ultimoCambio'] ?? ''}'),
+      bloqueo: _bloqueo(j['bloqueo']),
     );
+  }
+
+  static Bloqueo? _bloqueo(Object? crudo) {
+    if (crudo is! Map) return null;
+    return Bloqueo(motivo: '${crudo['m'] ?? ''}', quien: '${crudo['q'] ?? ''}', dependeDe: '${crudo['d'] ?? ''}');
   }
 
   static Configuracion configuracion(Map<String, dynamic> j) {
@@ -68,13 +76,14 @@ class PendienteMapper {
     return nombres.isEmpty ? Personal.base : Personal(nombres.map(Persona.new).toList());
   }
 
-  static Panel panel(Map<String, dynamic> j) {
+  static Panel panel(Map<String, dynamic> j, {bool desdeCache = false}) {
     final personal = PendienteMapper.personal(j['personal']);
     final lista = (j['tareas'] is List) ? j['tareas'] as List : const [];
     return Panel(
       pendientes: lista.whereType<Map>().map((m) => pendiente(Map<String, dynamic>.from(m), personal)).toList(),
       configuracion: configuracion(Map<String, dynamic>.from((j['config'] as Map?) ?? const {})),
       personal: personal,
+      desdeCache: desdeCache,
     );
   }
 }

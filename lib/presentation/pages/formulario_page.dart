@@ -3,14 +3,18 @@ import 'package:provider/provider.dart';
 
 import '../../core/utils/fechas.dart';
 import '../../domain/entities/nuevo_pendiente.dart';
+import '../../domain/entities/plantilla.dart';
 import '../../domain/entities/persona.dart';
 import '../state/ajustes_notifier.dart';
 import '../state/panel_notifier.dart';
 
 class FormularioPage extends StatefulWidget {
-  const FormularioPage({super.key, this.fechaInicial});
+  const FormularioPage({super.key, this.fechaInicial, this.inicial});
 
   final DateTime? fechaInicial;
+
+  /// Datos con los que arranca el formulario (una copia de otro pendiente, por ejemplo).
+  final NuevoPendiente? inicial;
 
   @override
   State<FormularioPage> createState() => _FormularioPageState();
@@ -27,18 +31,92 @@ class _FormularioPageState extends State<FormularioPage> {
   DateTime? _fecha;
   TimeOfDay? _hora;
   bool _guardando = false;
+  List<String> _pasos = [];
+  List<String> _etiquetas = [];
+  final _nombrePlantilla = TextEditingController();
+  Plantilla? _plantillaElegida;
 
   @override
   void initState() {
     super.initState();
     _fecha = widget.fechaInicial;
-    _responsables.add(context.read<AjustesNotifier>().conexion?.yo ?? Persona.mateo);
+    final i = widget.inicial;
+    if (i != null) {
+      _cargar(i);
+    } else {
+      _responsables.add(context.read<AjustesNotifier>().conexion?.yo ?? Persona.mateo);
+    }
+  }
+
+  /// Rellena el formulario con los datos de [n].
+  void _cargar(NuevoPendiente n) {
+    _tarea.text = n.tarea;
+    _notas.text = n.notas;
+    _responsables
+      ..clear()
+      ..addAll(n.responsables);
+    _estado = n.estado.isEmpty ? null : n.estado;
+    _prioridad = n.prioridad.isEmpty ? null : n.prioridad;
+    _local = n.locales.isEmpty ? null : n.locales.first;
+    _fecha = n.fecha ?? _fecha;
+    final partes = n.hora.split(':');
+    _hora = partes.length == 2 && int.tryParse(partes[0]) != null && int.tryParse(partes[1]) != null
+        ? TimeOfDay(hour: int.parse(partes[0]), minute: int.parse(partes[1]))
+        : null;
+    _pasos = [...n.pasos];
+    _etiquetas = [...n.etiquetas];
+    // Si la pestaña no tiene ese valor, se deja el predeterminado en vez de romper el selector.
+    final op = context.read<PanelNotifier>().panel?.configuracion.opciones;
+    if (op != null) {
+      if (_estado != null && !op.estados.contains(_estado)) _estado = null;
+      if (_prioridad != null && !op.prioridades.contains(_prioridad)) _prioridad = null;
+      if (_local != null && !op.locales.contains(_local)) _local = null;
+    }
+  }
+
+  void _aplicarPlantilla(Plantilla pl) {
+    final notifier = context.read<PanelNotifier>();
+    final op = notifier.panel!.configuracion.opciones;
+    final personas = notifier.personal.personas.where((p) => pl.responsables.contains(p.nombre)).toList();
+    final fecha = _fecha;
+    setState(() {
+      _cargar(NuevoPendiente.dePlantilla(
+        pl,
+        responsables: personas.isEmpty ? _responsables.toList() : personas,
+        estadoInicial: op.estados.first,
+        prioridadPorDefecto: _prioridad ?? (op.prioridades.contains('Medio') ? 'Medio' : op.prioridades.first),
+      ));
+      _fecha = fecha; // la plantilla no trae fecha: se conserva la que ya había
+      _hora = null;
+    });
+  }
+
+  Future<void> _guardarPlantilla() async {
+    final nombre = _nombrePlantilla.text.trim();
+    final mensajero = ScaffoldMessenger.of(context);
+    if (nombre.isEmpty) {
+      mensajero.showSnackBar(const SnackBar(content: Text('Ponle un nombre a la plantilla.')));
+      return;
+    }
+    final error = await context.read<PanelNotifier>().guardarPlantilla(Plantilla(
+          nombre: nombre.length > 40 ? nombre.substring(0, 40) : nombre,
+          tarea: _tarea.text.trim(),
+          prioridad: _prioridad ?? '',
+          responsables: _responsables.map((p) => p.nombre).toList(),
+          locales: _local == null ? const [] : [_local!],
+          notas: _notas.text.trim(),
+          pasos: _pasos,
+          etiquetas: _etiquetas,
+        ));
+    _nombrePlantilla.clear();
+    mensajero.showSnackBar(SnackBar(content: Text(error ?? 'Plantilla «$nombre» guardada.')));
   }
 
   @override
   void dispose() {
     _tarea.dispose();
     _notas.dispose();
+    _nombrePlantilla.dispose();
     super.dispose();
   }
 
@@ -60,6 +138,8 @@ class _FormularioPageState extends State<FormularioPage> {
       fecha: _fecha,
       hora: _hora == null ? '' : horaTexto(_hora!.hour, _hora!.minute),
       notas: _notas.text.trim(),
+      pasos: _pasos,
+      etiquetas: _etiquetas,
     ));
     if (!mounted) return;
     setState(() => _guardando = false);
@@ -70,6 +150,62 @@ class _FormularioPageState extends State<FormularioPage> {
     }
   }
 
+  Widget _seccionPlantillas(BuildContext context) {
+    final plantillas = context.watch<PanelNotifier>().plantillas;
+    return ExpansionTile(
+      tilePadding: EdgeInsets.zero,
+      title: const Text('Plantillas'),
+      children: [
+        if (plantillas.isNotEmpty)
+          Row(
+            children: [
+              Expanded(
+                child: DropdownButtonFormField<Plantilla>(
+                  value: plantillas.contains(_plantillaElegida) ? _plantillaElegida : null,
+                  decoration: const InputDecoration(labelText: 'Elegir plantilla', border: OutlineInputBorder(), isDense: true),
+                  items: [for (final p in plantillas) DropdownMenuItem(value: p, child: Text(p.nombre))],
+                  onChanged: (v) => setState(() => _plantillaElegida = v),
+                ),
+              ),
+              TextButton(
+                onPressed: _plantillaElegida == null ? null : () => _aplicarPlantilla(_plantillaElegida!),
+                child: const Text('Aplicar'),
+              ),
+              IconButton(
+                tooltip: 'Borrar plantilla',
+                icon: const Icon(Icons.delete_outline),
+                onPressed: _plantillaElegida == null
+                    ? null
+                    : () async {
+                        await context.read<PanelNotifier>().borrarPlantilla(_plantillaElegida!.nombre);
+                        setState(() => _plantillaElegida = null);
+                      },
+              ),
+            ],
+          ),
+        const SizedBox(height: 8),
+        Row(
+          children: [
+            Expanded(
+              child: TextField(
+                controller: _nombrePlantilla,
+                maxLength: 40,
+                decoration: const InputDecoration(
+                  labelText: 'Guardar esto como plantilla',
+                  border: OutlineInputBorder(),
+                  isDense: true,
+                  counterText: '',
+                ),
+              ),
+            ),
+            TextButton(onPressed: _guardarPlantilla, child: const Text('Guardar')),
+          ],
+        ),
+        const SizedBox(height: 12),
+      ],
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final opciones = context.read<PanelNotifier>().panel?.configuracion.opciones;
@@ -77,12 +213,13 @@ class _FormularioPageState extends State<FormularioPage> {
       return Scaffold(appBar: AppBar(), body: const Center(child: Text('Carga el panel primero.')));
     }
     return Scaffold(
-      appBar: AppBar(title: const Text('Nuevo pendiente')),
+      appBar: AppBar(title: Text(widget.inicial == null ? 'Nuevo pendiente' : 'Nuevo pendiente (copia)')),
       body: Form(
         key: _clave,
         child: ListView(
           padding: const EdgeInsets.all(16),
           children: [
+            _seccionPlantillas(context),
             TextFormField(
               controller: _tarea,
               maxLength: 200,
@@ -161,6 +298,17 @@ class _FormularioPageState extends State<FormularioPage> {
               maxLines: 3,
               decoration: const InputDecoration(labelText: 'Notas', border: OutlineInputBorder()),
             ),
+            if (_pasos.isNotEmpty || _etiquetas.isNotEmpty)
+              Padding(
+                padding: const EdgeInsets.only(top: 8),
+                child: Text(
+                  [
+                    if (_pasos.isNotEmpty) '${_pasos.length} pasos de checklist',
+                    if (_etiquetas.isNotEmpty) _etiquetas.map((e) => '#$e').join(' '),
+                  ].join(' · '),
+                  style: Theme.of(context).textTheme.bodySmall,
+                ),
+              ),
             const SizedBox(height: 12),
             FilledButton(
               onPressed: _guardando ? null : _guardar,

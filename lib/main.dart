@@ -8,6 +8,8 @@ import 'core/network/panel_api_client.dart';
 import 'data/datasources/panel_remote_datasource.dart';
 import 'data/repositories/ajustes_repository_impl.dart';
 import 'data/repositories/panel_repository_impl.dart';
+import 'data/repositories/preferencias_locales.dart';
+import 'domain/usecases/actualizar_pendiente.dart';
 import 'domain/usecases/agregar_pendiente.dart';
 import 'domain/usecases/agregar_persona.dart';
 import 'domain/usecases/alternar_paso.dart';
@@ -26,7 +28,8 @@ Future<void> main() async {
 
   final ajustesRepo = AjustesRepositoryImpl();
   final cliente = PanelApiClient(http.Client(), ajustesRepo);
-  final repo = PanelRepositoryImpl(PanelRemoteDataSourceImpl(cliente));
+  final local = PreferenciasLocales();
+  final repo = PanelRepositoryImpl(PanelRemoteDataSourceImpl(cliente), local);
 
   runApp(
     MultiProvider(
@@ -43,6 +46,9 @@ Future<void> main() async {
             agregarPersona: AgregarPersona(repo),
             quitarPersona: QuitarPersona(repo),
             ajustes: ajustesRepo,
+            actualizar: ActualizarPendiente(repo),
+            plantillas: local,
+            apariencia: local,
           ),
         ),
       ],

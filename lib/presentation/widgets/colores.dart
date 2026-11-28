@@ -21,3 +21,17 @@ Color colorDeGrupo(String grupo, Personal personal) {
   if (i < 0) return _paleta.first;
   return i < 2 ? _paleta[i] : _paleta[2 + (i - 2) % 6];
 }
+
+/// Franja de prioridad: rojo (alta), ámbar (media), verde (baja); sin color para otras.
+Color colorDePrioridad(String prioridad) {
+  switch (prioridad.toLowerCase()) {
+    case 'alta':
+      return const Color(0xFFDC2626);
+    case 'medio':
+      return const Color(0xFFD97706);
+    case 'bajo':
+      return const Color(0xFF16A34A);
+    default:
+      return Colors.transparent;
+  }
+}

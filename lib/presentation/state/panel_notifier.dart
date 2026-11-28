@@ -2,15 +2,23 @@ import 'package:flutter/foundation.dart';
 
 import '../../core/errors/app_exception.dart';
 import '../../domain/entities/filtro_pendientes.dart';
+import '../../domain/entities/cambios_pendiente.dart';
+import '../../domain/entities/filtro_pendientes.dart';
 import '../../domain/entities/nuevo_pendiente.dart';
 import '../../domain/entities/panel.dart';
 import '../../domain/entities/pendiente.dart';
 import '../../domain/entities/persona.dart';
 import '../../domain/entities/personal.dart';
+import '../../domain/entities/plantilla.dart';
 import '../../domain/repositories/ajustes_repository.dart';
+import '../../domain/repositories/apariencia_repository.dart';
+import '../../domain/repositories/plantillas_repository.dart';
+import '../../domain/usecases/actualizar_pendiente.dart';
+import '../../domain/usecases/agrupar_pendientes.dart';
 import '../../domain/usecases/agregar_pendiente.dart';
 import '../../domain/usecases/agregar_persona.dart';
 import '../../domain/usecases/alternar_paso.dart';
+import '../../domain/usecases/calcular_resumen_hoy.dart';
 import '../../domain/usecases/cambiar_estado.dart';
 import '../../domain/usecases/comentar_pendiente.dart';
 import '../../domain/usecases/obtener_panel.dart';
@@ -29,6 +37,9 @@ class PanelNotifier extends ChangeNotifier {
     required AgregarPersona agregarPersona,
     required QuitarPersona quitarPersona,
     required AjustesRepository ajustes,
+    required ActualizarPendiente actualizar,
+    required PlantillasRepository plantillas,
+    required AparienciaRepository apariencia,
   })  : _obtenerPanel = obtenerPanel,
         _agregarPendiente = agregarPendiente,
         _cambiarEstado = cambiarEstado,
@@ -37,7 +48,10 @@ class PanelNotifier extends ChangeNotifier {
         _comentar = comentar,
         _agregarPersona = agregarPersona,
         _quitarPersona = quitarPersona,
-        _ajustes = ajustes;
+        _ajustes = ajustes,
+        _actualizar = actualizar,
+        _plantillasRepo = plantillas,
+        _apariencia = apariencia;
 
   final ObtenerPanel _obtenerPanel;
   final AgregarPendiente _agregarPendiente;
@@ -48,6 +62,9 @@ class PanelNotifier extends ChangeNotifier {
   final AgregarPersona _agregarPersona;
   final QuitarPersona _quitarPersona;
   final AjustesRepository _ajustes;
+  final ActualizarPendiente _actualizar;
+  final PlantillasRepository _plantillasRepo;
+  final AparienciaRepository _apariencia;
 
   Panel? _panel;
   bool _cargando = false;
@@ -57,6 +74,19 @@ class PanelNotifier extends ChangeNotifier {
 
   /// Filtros compartidos: la agenda y la lista leen y escriben este mismo objeto.
   FiltroPendientes _criterios = FiltroPendientes.inicial;
+
+  List<Plantilla> _plantillas = const [];
+  bool _compacto = false;
+  bool _columnasPorPersona = false;
+  AgruparPor _agruparPor = AgruparPor.ninguno;
+  final Set<String> _seleccion = {};
+
+  List<Plantilla> get plantillas => _plantillas;
+  bool get compacto => _compacto;
+  bool get columnasPorPersona => _columnasPorPersona;
+  AgruparPor get agruparPor => _agruparPor;
+  Set<String> get seleccion => Set.unmodifiable(_seleccion);
+  bool get mostrandoCopia => _panel?.desdeCache ?? false;
 
   Panel? get panel => _panel;
   bool get cargando => _cargando;
@@ -93,6 +123,99 @@ class PanelNotifier extends ChangeNotifier {
   void cambiarFiltro(String? f) {
     _filtro = f;
     notifyListeners();
+  }
+
+  /// Lo de hoy para la persona elegida; la carga del equipo cuenta a todos.
+  ResumenHoy get resumenHoy =>
+      calcularResumenHoy(visibles, _panel?.pendientes ?? const [], DateTime.now(), personal);
+
+  Future<void> cargarPreferencias() async {
+    _plantillas = await _plantillasRepo.leer();
+    _compacto = await _apariencia.leerCompacto();
+    notifyListeners();
+  }
+
+  Future<void> alternarCompacto() async {
+    _compacto = !_compacto;
+    notifyListeners();
+    await _apariencia.guardarCompacto(_compacto);
+  }
+
+  void cambiarColumnas({required bool porPersona}) {
+    _columnasPorPersona = porPersona;
+    notifyListeners();
+  }
+
+  void cambiarAgrupar(AgruparPor modo) {
+    _agruparPor = modo;
+    notifyListeners();
+  }
+
+  // ---- Plantillas ----
+
+  /// Devuelve un mensaje de error, o null si se guardó. Si ya existe una con ese nombre, la reemplaza.
+  Future<String?> guardarPlantilla(Plantilla nueva) async {
+    final otras = _plantillas.where((p) => p.nombre.toLowerCase() != nueva.nombre.toLowerCase()).toList();
+    if (otras.length >= Plantilla.maximo) return 'Máximo ${Plantilla.maximo} plantillas. Borra una.';
+    _plantillas = [...otras, nueva];
+    notifyListeners();
+    await _plantillasRepo.guardar(_plantillas);
+    return null;
+  }
+
+  Future<void> borrarPlantilla(String nombre) async {
+    _plantillas = _plantillas.where((p) => p.nombre != nombre).toList();
+    notifyListeners();
+    await _plantillasRepo.guardar(_plantillas);
+  }
+
+  // ---- Selección y cambios en lote ----
+
+  void alternarSeleccion(String tarea) {
+    if (!_seleccion.remove(tarea)) _seleccion.add(tarea);
+    notifyListeners();
+  }
+
+  void seleccionarTodos(Iterable<Pendiente> lista) {
+    _seleccion
+      ..clear()
+      ..addAll(lista.map((p) => p.tarea));
+    notifyListeners();
+  }
+
+  void limpiarSeleccion() {
+    _seleccion.clear();
+    notifyListeners();
+  }
+
+  /// Aplica los mismos cambios a todo lo seleccionado. Omite lo que la pestaña del pendiente no admite
+  /// (por ejemplo un estado que no existe ahí). Devuelve un resumen para mostrar.
+  Future<String> aplicarLote(CambiosPendiente cambios) async {
+    final actor = await _actor();
+    final config = _panel?.configuracion;
+    var hechos = 0, omitidos = 0, fallos = 0;
+    for (final tarea in _seleccion.toList()) {
+      final p = actual(tarea);
+      if (p == null) continue;
+      final op = config == null ? null : (config.hojas[p.hoja] ?? config.opciones);
+      if (op != null &&
+          ((cambios.estado != null && !op.estados.contains(cambios.estado)) ||
+              (cambios.prioridad != null && !op.prioridades.contains(cambios.prioridad)))) {
+        omitidos++;
+        continue;
+      }
+      try {
+        await _actualizar(tarea, cambios, actor);
+        hechos++;
+      } on AppException {
+        fallos++;
+      }
+    }
+    _seleccion.clear();
+    await cargar();
+    return '$hechos actualizados'
+        '${omitidos > 0 ? ', $omitidos omitidos (su pestaña no admite ese valor)' : ''}'
+        '${fallos > 0 ? ', $fallos con error' : ''}.';
   }
 
   void limpiarError() {
