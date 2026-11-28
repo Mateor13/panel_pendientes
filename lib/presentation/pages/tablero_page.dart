@@ -4,7 +4,7 @@ import 'package:provider/provider.dart';
 import '../../domain/entities/pendiente.dart';
 import '../state/panel_notifier.dart';
 import '../widgets/colores.dart';
-import '../widgets/filtro_persona_chips.dart';
+import '../widgets/barra_filtros.dart';
 import 'detalle_page.dart';
 
 /// Tablero por estado: mantén pulsada una tarjeta y suéltala en otra columna.
@@ -15,13 +15,10 @@ class TableroPage extends StatelessWidget {
   Widget build(BuildContext context) {
     final estado = context.watch<PanelNotifier>();
     final estados = estado.panel?.configuracion.opciones.estados ?? const <String>[];
-    final visibles = estado.visibles;
+    final visibles = estado.filtrados(ignorarEstado: true);
     return Column(
       children: [
-        const Padding(
-          padding: EdgeInsets.fromLTRB(12, 8, 12, 4),
-          child: Align(alignment: Alignment.centerLeft, child: FiltroPersonaChips()),
-        ),
+        const BarraFiltros(ocultarEstado: true),
         Expanded(
           child: ListView(
             scrollDirection: Axis.horizontal,

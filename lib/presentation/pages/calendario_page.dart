@@ -7,7 +7,7 @@ import '../../domain/entities/pendiente.dart';
 import '../../domain/usecases/pendientes_del_dia.dart';
 import '../state/panel_notifier.dart';
 import '../widgets/colores.dart';
-import '../widgets/filtro_persona_chips.dart';
+import '../widgets/barra_filtros.dart';
 import '../widgets/pendiente_tile.dart';
 import 'detalle_page.dart';
 
@@ -26,14 +26,11 @@ class _CalendarioPageState extends State<CalendarioPage> {
   @override
   Widget build(BuildContext context) {
     final estado = context.watch<PanelNotifier>();
-    final visibles = estado.visibles;
+    final visibles = estado.filtrados();
     final delDia = pendientesDelDia(visibles, _seleccionado);
     return Column(
       children: [
-        Padding(
-          padding: const EdgeInsets.fromLTRB(12, 8, 12, 0),
-          child: Align(alignment: Alignment.centerLeft, child: FiltroPersonaChips()),
-        ),
+        const BarraFiltros(),
         TableCalendar<Pendiente>(
           locale: 'es_ES',
           firstDay: DateTime(2024),

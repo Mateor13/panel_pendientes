@@ -1,6 +1,7 @@
 import 'package:flutter/foundation.dart';
 
 import '../../core/errors/app_exception.dart';
+import '../../domain/entities/filtro_pendientes.dart';
 import '../../domain/entities/nuevo_pendiente.dart';
 import '../../domain/entities/panel.dart';
 import '../../domain/entities/pendiente.dart';
@@ -54,10 +55,14 @@ class PanelNotifier extends ChangeNotifier {
   /// null = ver a todos; si no, el nombre de la persona.
   String? _filtro;
 
+  /// Filtros compartidos: la agenda y la lista leen y escriben este mismo objeto.
+  FiltroPendientes _criterios = FiltroPendientes.inicial;
+
   Panel? get panel => _panel;
   bool get cargando => _cargando;
   String? get error => _error;
   String? get filtro => _filtro;
+  FiltroPendientes get criterios => _criterios;
   Personal get personal => _panel?.personal ?? Personal.base;
 
   /// Pendientes que pasan el filtro de persona.
@@ -67,6 +72,23 @@ class PanelNotifier extends ChangeNotifier {
     if (quien == null) return todos;
     return todos.where((p) => p.perteneceA(quien)).toList();
   }
+
+  /// Pendientes que pasan persona y criterios. En el tablero se ignora el estado.
+  List<Pendiente> filtrados({bool ignorarEstado = false, DateTime? hoy}) =>
+      _criterios.filtrar(visibles, hoy ?? DateTime.now(), ignorarEstado: ignorarEstado);
+
+  void cambiarCriterios(FiltroPendientes nuevos) {
+    _criterios = nuevos;
+    notifyListeners();
+  }
+
+  void limpiarCriterios() => cambiarCriterios(FiltroPendientes.inicial);
+
+  /// Valores que existen en el panel, para llenar las opciones de los filtros.
+  List<String> get localesDisponibles =>
+      {for (final p in _panel?.pendientes ?? const <Pendiente>[]) if (p.local.isNotEmpty) p.local}.toList()..sort();
+  List<String> get etiquetasDisponibles =>
+      {for (final p in _panel?.pendientes ?? const <Pendiente>[]) ...p.etiquetas}.toList()..sort();
 
   void cambiarFiltro(String? f) {
     _filtro = f;

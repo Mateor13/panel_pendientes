@@ -27,6 +27,12 @@ hoja de cálculo y aparece con su color en filtros, calendario y formulario) o s
 quitar. Reglas: dos o más personas del personal en un pendiente = «Compartidas»; una sola = es suya; ninguna = según la pestaña.
 Requiere la versión del `Code.gs` con `agregarPersona`/`quitarPersona`.
 
+## Filtros
+
+La agenda (Calendario) y «Todos los pendientes» (Lista) muestran la misma barra de filtros: buscar, persona, estado,
+prioridad, local, fecha (con rango) y etiqueta. Los dos leen el mismo `FiltroPendientes` del `PanelNotifier`, así que
+un cambio en una pantalla se ve en la otra. El tablero también los usa, salvo el de estado (cada columna ya es un estado).
+
 ## Arquitectura (clean architecture)
 
 ```

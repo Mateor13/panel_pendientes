@@ -3,57 +3,27 @@ import 'package:provider/provider.dart';
 
 import '../../domain/entities/pendiente.dart';
 import '../state/panel_notifier.dart';
-import '../widgets/filtro_persona_chips.dart';
+import '../widgets/barra_filtros.dart';
 import '../widgets/pendiente_tile.dart';
 import 'detalle_page.dart';
 
-class ListaPage extends StatefulWidget {
+/// Todos los pendientes. Usa los mismos filtros que la agenda.
+class ListaPage extends StatelessWidget {
   const ListaPage({super.key});
-
-  @override
-  State<ListaPage> createState() => _ListaPageState();
-}
-
-class _ListaPageState extends State<ListaPage> {
-  String _busqueda = '';
-  bool _soloAbiertos = true;
 
   @override
   Widget build(BuildContext context) {
     final estado = context.watch<PanelNotifier>();
-    final texto = _busqueda.toLowerCase();
-    final lista = estado.visibles.where((p) {
-      if (_soloAbiertos && !p.estaAbierta) return false;
-      return texto.isEmpty || p.tarea.toLowerCase().contains(texto) || p.local.toLowerCase().contains(texto);
-    }).toList()
-      ..sort(_porFecha);
+    final lista = estado.filtrados()..sort(_porFecha);
     return Column(
       children: [
+        const BarraFiltros(),
         Padding(
-          padding: const EdgeInsets.all(12),
-          child: Column(
-            children: [
-              TextField(
-                decoration: const InputDecoration(
-                  prefixIcon: Icon(Icons.search),
-                  hintText: 'Buscar',
-                  border: OutlineInputBorder(),
-                  isDense: true,
-                ),
-                onChanged: (v) => setState(() => _busqueda = v),
-              ),
-              const SizedBox(height: 8),
-              Row(
-                children: [
-                  const Expanded(child: Align(alignment: Alignment.centerLeft, child: FiltroPersonaChips())),
-                  FilterChip(
-                    label: const Text('Solo abiertos'),
-                    selected: _soloAbiertos,
-                    onSelected: (v) => setState(() => _soloAbiertos = v),
-                  ),
-                ],
-              ),
-            ],
+          padding: const EdgeInsets.symmetric(horizontal: 16),
+          child: Align(
+            alignment: Alignment.centerRight,
+            child: Text('${lista.length} ${lista.length == 1 ? 'pendiente' : 'pendientes'}',
+                style: Theme.of(context).textTheme.bodySmall),
           ),
         ),
         Expanded(
