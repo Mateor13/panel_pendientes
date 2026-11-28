@@ -1,0 +1,50 @@
+import 'package:flutter_test/flutter_test.dart';
+import 'package:panel_pendientes/data/models/pendiente_mapper.dart';
+
+void main() {
+  test('convierte el JSON de "leer" en un panel', () {
+    final panel = PendienteMapper.panel({
+      'tareas': [
+        {
+          'tarea': 'Revisar PinPads',
+          'estado': 'En curso',
+          'responsables': ['Mateo'],
+          'prioridad': 'Alta',
+          'local': 'LDU',
+          'fecha': '2026-12-02',
+          'hora': '10:00',
+          'horaFin': '',
+          'notas': '',
+          'hoja': 'MATEO',
+          'checklist': [
+            {'t': 'Llamar', 'ok': true},
+            {'t': 'Instalar', 'ok': false},
+          ],
+          'etiquetas': ['pos'],
+          'comentarios': [
+            {'u': 'Joss', 't': 'Listo', 'f': '2026-11-28T16:00'},
+          ],
+        },
+      ],
+      'config': {
+        'EQUIPO DINAMITA': {
+          'estados': ['No iniciada', 'En curso'],
+          'prioridades': ['Alta'],
+          'locales': ['LDU'],
+        },
+      },
+    });
+    final p = panel.pendientes.single;
+    expect(p.fecha, DateTime(2026, 12, 2));
+    expect(p.pasosHechos, 1);
+    expect(p.comentarios.single.autor, 'Joss');
+    expect(panel.configuracion.opciones.estados, ['No iniciada', 'En curso']);
+  });
+
+  test('tolera campos vacíos o ausentes', () {
+    final p = PendienteMapper.pendiente({'tarea': 'X', 'fecha': ''});
+    expect(p.fecha, isNull);
+    expect(p.checklist, isEmpty);
+    expect(p.responsables, isEmpty);
+  });
+}

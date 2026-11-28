@@ -1,0 +1,48 @@
+import 'package:flutter/material.dart';
+import 'package:http/http.dart' as http;
+import 'package:intl/date_symbol_data_local.dart';
+import 'package:provider/provider.dart';
+
+import 'app.dart';
+import 'core/network/panel_api_client.dart';
+import 'data/datasources/panel_remote_datasource.dart';
+import 'data/repositories/ajustes_repository_impl.dart';
+import 'data/repositories/panel_repository_impl.dart';
+import 'domain/usecases/agregar_pendiente.dart';
+import 'domain/usecases/alternar_paso.dart';
+import 'domain/usecases/cambiar_estado.dart';
+import 'domain/usecases/comentar_pendiente.dart';
+import 'domain/usecases/obtener_panel.dart';
+import 'domain/usecases/reprogramar_pendiente.dart';
+import 'presentation/state/ajustes_notifier.dart';
+import 'presentation/state/panel_notifier.dart';
+
+/// Raíz de composición: aquí (y solo aquí) se eligen las implementaciones concretas.
+Future<void> main() async {
+  WidgetsFlutterBinding.ensureInitialized();
+  await initializeDateFormatting('es_ES');
+
+  final ajustesRepo = AjustesRepositoryImpl();
+  final cliente = PanelApiClient(http.Client(), ajustesRepo);
+  final repo = PanelRepositoryImpl(PanelRemoteDataSourceImpl(cliente));
+
+  runApp(
+    MultiProvider(
+      providers: [
+        ChangeNotifierProvider(create: (_) => AjustesNotifier(ajustesRepo)..cargar()),
+        ChangeNotifierProvider(
+          create: (_) => PanelNotifier(
+            obtenerPanel: ObtenerPanel(repo),
+            agregarPendiente: AgregarPendiente(repo),
+            cambiarEstado: CambiarEstado(repo),
+            reprogramar: ReprogramarPendiente(repo),
+            alternarPaso: AlternarPaso(repo),
+            comentar: ComentarPendiente(repo),
+            ajustes: ajustesRepo,
+          ),
+        ),
+      ],
+      child: const PanelApp(),
+    ),
+  );
+}
