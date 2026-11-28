@@ -7,6 +7,7 @@ import 'app.dart';
 import 'core/network/panel_api_client.dart';
 import 'data/datasources/panel_remote_datasource.dart';
 import 'data/repositories/ajustes_repository_impl.dart';
+import 'data/repositories/fuente_enlaces_impl.dart';
 import 'data/repositories/panel_repository_impl.dart';
 import 'data/repositories/preferencias_locales.dart';
 import 'domain/usecases/actualizar_pendiente.dart';
@@ -18,6 +19,7 @@ import 'domain/usecases/comentar_pendiente.dart';
 import 'domain/usecases/obtener_panel.dart';
 import 'domain/usecases/quitar_persona.dart';
 import 'domain/usecases/reprogramar_pendiente.dart';
+import 'presentation/state/acciones_externas_notifier.dart';
 import 'presentation/state/ajustes_notifier.dart';
 import 'presentation/state/panel_notifier.dart';
 
@@ -35,6 +37,7 @@ Future<void> main() async {
     MultiProvider(
       providers: [
         ChangeNotifierProvider(create: (_) => AjustesNotifier(ajustesRepo)..cargar()),
+        ChangeNotifierProvider(create: (_) => AccionesExternasNotifier(FuenteEnlacesImpl())..iniciar()),
         ChangeNotifierProvider(
           create: (_) => PanelNotifier(
             obtenerPanel: ObtenerPanel(repo),

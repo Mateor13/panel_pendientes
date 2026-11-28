@@ -44,11 +44,29 @@ un cambio en una pantalla se ve en la otra. El tablero también los usa, salvo e
 - **Franja de color** por prioridad, **modo compacto** (botón de la barra superior), enlaces tocables y @menciones en notas y comentarios.
 - **Sin conexión:** se muestra la última copia del panel; para cambiar algo hace falta conexión.
 
-Requiere el `Code.gs` nuevo (la API manda `ultimoCambio` y `bloqueo`). Android: `url_launcher` necesita en
-`AndroidManifest.xml` un `<queries>` con `android.intent.action.VIEW` y esquema `https`.
+Requiere el `Code.gs` nuevo (la API manda `ultimoCambio` y `bloqueo`). El script `tool/configurar_android.dart` agrega lo que `url_launcher` necesita en `AndroidManifest.xml`.
 
 No incluido: notificaciones push en el teléfono, foto desde la cámara y widget de pantalla de inicio (necesitan
 configuración nativa de Android/iOS). Los recordatorios por correo los manda el panel (Ajustes del panel web).
+
+## Asistente de Google y atajos (Android)
+
+La app entiende enlaces `panelpendientes://nuevo?tarea=…&fecha=2026-12-02` y `panelpendientes://abrir?seccion=hoy|calendario|lista|tablero`.
+Con ellos funcionan los atajos del ícono, el Asistente y cualquier otra app o rutina que abra un enlace.
+
+```
+flutter create .
+flutter pub get
+dart run tool/configurar_android.dart   # crea los atajos y el enlace en AndroidManifest.xml (se puede repetir)
+```
+
+- **Funciona de inmediato:** «Ok Google, abre Pendientes»; mantener pulsado el ícono muestra «Nuevo pendiente» y «Hoy».
+- **Probar un enlace sin voz:** `adb shell am start -a android.intent.action.VIEW -d "panelpendientes://nuevo?tarea=Probar"`.
+- **Con voz y parámetros** («crea un pendiente …», «abre la lista en Pendientes»): son *App Actions* y Google las activa solo si la app
+  está publicada en Google Play (la prueba interna sirve para desarrollar, pero hay que pedir la revisión). Se prueban con el plugin
+  *Google Assistant* de Android Studio, con la misma cuenta de Google en el teléfono, en Android Studio y en Play Console.
+- Si `MainActivity` no está en el paquete igual al `applicationId`, ajusta `targetClass` en `android/app/src/main/res/xml/shortcuts.xml`.
+- iOS (Siri) no está incluido: necesita código nativo propio.
 
 ## Arquitectura (clean architecture)
 

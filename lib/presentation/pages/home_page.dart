@@ -1,6 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
+import '../../domain/entities/accion_externa.dart';
+import '../../domain/entities/nuevo_pendiente.dart';
+import '../state/acciones_externas_notifier.dart';
+import '../state/ajustes_notifier.dart';
 import '../state/panel_notifier.dart';
 import 'ajustes_page.dart';
 import 'calendario_page.dart';
@@ -31,9 +35,34 @@ class _HomePageState extends State<HomePage> {
     });
   }
 
+  /// Atiende lo que pidió el Asistente, un atajo o un enlace, cuando el panel ya cargó.
+  void _atenderExterna(AccionExterna accion) {
+    context.read<AccionesExternasNotifier>().consumir();
+    switch (accion) {
+      case AbrirSeccion(:final seccion):
+        setState(() => _indice = seccion.index);
+      case NuevoPorEnlace(:final tarea, :final fecha):
+        final yo = context.read<AjustesNotifier>().conexion?.yo ?? context.read<PanelNotifier>().personal.personas.first;
+        Navigator.of(context).push(MaterialPageRoute<void>(
+          builder: (_) => FormularioPage(
+            fechaInicial: fecha,
+            inicial: NuevoPendiente(tarea: tarea, estado: '', prioridad: '', responsables: [yo]),
+          ),
+        ));
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final estado = context.watch<PanelNotifier>();
+    final externa = context.watch<AccionesExternasNotifier>().pendiente;
+    if (externa != null && estado.panel != null) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        // Pudo atenderse en un cuadro anterior: se vuelve a leer para no abrir dos veces lo mismo.
+        final accion = context.read<AccionesExternasNotifier>().pendiente;
+        if (mounted && accion != null) _atenderExterna(accion);
+      });
+    }
     return Scaffold(
       appBar: AppBar(
         title: const Text('Pendientes'),
