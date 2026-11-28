@@ -64,7 +64,7 @@ class _CalendarioPageState extends State<CalendarioPage> {
                         width: 6,
                         height: 6,
                         margin: const EdgeInsets.symmetric(horizontal: 1),
-                        decoration: BoxDecoration(color: colorDeGrupo(g), shape: BoxShape.circle),
+                        decoration: BoxDecoration(color: colorDeGrupo(g, estado.personal), shape: BoxShape.circle),
                       ),
                   ],
                 ),

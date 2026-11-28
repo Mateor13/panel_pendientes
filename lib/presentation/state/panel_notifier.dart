@@ -5,16 +5,16 @@ import '../../domain/entities/nuevo_pendiente.dart';
 import '../../domain/entities/panel.dart';
 import '../../domain/entities/pendiente.dart';
 import '../../domain/entities/persona.dart';
+import '../../domain/entities/personal.dart';
 import '../../domain/repositories/ajustes_repository.dart';
 import '../../domain/usecases/agregar_pendiente.dart';
+import '../../domain/usecases/agregar_persona.dart';
 import '../../domain/usecases/alternar_paso.dart';
 import '../../domain/usecases/cambiar_estado.dart';
 import '../../domain/usecases/comentar_pendiente.dart';
 import '../../domain/usecases/obtener_panel.dart';
+import '../../domain/usecases/quitar_persona.dart';
 import '../../domain/usecases/reprogramar_pendiente.dart';
-
-/// Quién se ve en las pantallas.
-enum FiltroPersona { ambos, mateo, joss }
 
 /// Estado de las pantallas. Solo coordina casos de uso; no conoce HTTP ni almacenamiento.
 class PanelNotifier extends ChangeNotifier {
@@ -25,6 +25,8 @@ class PanelNotifier extends ChangeNotifier {
     required ReprogramarPendiente reprogramar,
     required AlternarPaso alternarPaso,
     required ComentarPendiente comentar,
+    required AgregarPersona agregarPersona,
+    required QuitarPersona quitarPersona,
     required AjustesRepository ajustes,
   })  : _obtenerPanel = obtenerPanel,
         _agregarPendiente = agregarPendiente,
@@ -32,6 +34,8 @@ class PanelNotifier extends ChangeNotifier {
         _reprogramar = reprogramar,
         _alternarPaso = alternarPaso,
         _comentar = comentar,
+        _agregarPersona = agregarPersona,
+        _quitarPersona = quitarPersona,
         _ajustes = ajustes;
 
   final ObtenerPanel _obtenerPanel;
@@ -40,32 +44,31 @@ class PanelNotifier extends ChangeNotifier {
   final ReprogramarPendiente _reprogramar;
   final AlternarPaso _alternarPaso;
   final ComentarPendiente _comentar;
+  final AgregarPersona _agregarPersona;
+  final QuitarPersona _quitarPersona;
   final AjustesRepository _ajustes;
 
   Panel? _panel;
   bool _cargando = false;
   String? _error;
-  FiltroPersona _filtro = FiltroPersona.ambos;
+  /// null = ver a todos; si no, el nombre de la persona.
+  String? _filtro;
 
   Panel? get panel => _panel;
   bool get cargando => _cargando;
   String? get error => _error;
-  FiltroPersona get filtro => _filtro;
+  String? get filtro => _filtro;
+  Personal get personal => _panel?.personal ?? Personal.base;
 
   /// Pendientes que pasan el filtro de persona.
   List<Pendiente> get visibles {
     final todos = _panel?.pendientes ?? const <Pendiente>[];
-    switch (_filtro) {
-      case FiltroPersona.ambos:
-        return todos;
-      case FiltroPersona.mateo:
-        return todos.where((p) => p.perteneceA(Persona.mateo)).toList();
-      case FiltroPersona.joss:
-        return todos.where((p) => p.perteneceA(Persona.joss)).toList();
-    }
+    final quien = _filtro;
+    if (quien == null) return todos;
+    return todos.where((p) => p.perteneceA(quien)).toList();
   }
 
-  void cambiarFiltro(FiltroPersona f) {
+  void cambiarFiltro(String? f) {
     _filtro = f;
     notifyListeners();
   }
@@ -83,6 +86,7 @@ class PanelNotifier extends ChangeNotifier {
     notifyListeners();
     try {
       _panel = await _obtenerPanel();
+      if (_filtro != null && !personal.nombres.contains(_filtro)) _filtro = null;
     } on AppException catch (e) {
       _error = e.mensaje;
     }
@@ -146,6 +150,27 @@ class PanelNotifier extends ChangeNotifier {
       _error = e.mensaje;
       notifyListeners();
       return false;
+    }
+  }
+
+  /// Agrega o quita personal y recarga el panel. Devuelve el mensaje de error, o null si salió bien.
+  Future<String?> agregarPersona(String nombre, String correo) async {
+    try {
+      await _agregarPersona(nombre, correo: correo);
+      await cargar();
+      return null;
+    } on AppException catch (e) {
+      return e.mensaje;
+    }
+  }
+
+  Future<String?> quitarPersona(Persona persona) async {
+    try {
+      await _quitarPersona(persona);
+      await cargar();
+      return null;
+    } on AppException catch (e) {
+      return e.mensaje;
     }
   }
 

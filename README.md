@@ -1,6 +1,6 @@
 # Panel de Pendientes (Flutter)
 
-App móvil para ver y editar los pendientes de Mateo y Joss: calendario mensual/semanal, lista con búsqueda,
+App móvil para ver y editar los pendientes del personal (Mateo, Joss y quien se agregue): calendario mensual/semanal, lista con búsqueda,
 tablero por estado (arrastrar y soltar), checklist y comentarios. Usa como backend el **Panel de Pendientes**
 publicado en Google Apps Script (`doPost` con token).
 
@@ -19,6 +19,13 @@ Al abrir la app, entra a **Ajustes** y escribe:
 - quién eres (Mateo o Joss). Se guardan en el almacén seguro del dispositivo.
 
 Android: `flutter_secure_storage` necesita `minSdkVersion 23` en `android/app/build.gradle`.
+
+## Personal dinámico
+
+La lista de personas la manda el panel. Desde **Ajustes → Personal** se agrega a alguien (se crea su pestaña en la
+hoja de cálculo y aparece con su color en filtros, calendario y formulario) o se le quita. Mateo y Joss no se pueden
+quitar. Reglas: dos o más personas del personal en un pendiente = «Compartidas»; una sola = es suya; ninguna = según la pestaña.
+Requiere la versión del `Code.gs` con `agregarPersona`/`quitarPersona`.
 
 ## Arquitectura (clean architecture)
 

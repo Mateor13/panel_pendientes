@@ -1,6 +1,5 @@
 import 'checklist_item.dart';
 import 'comentario.dart';
-import 'persona.dart';
 
 class Pendiente {
   const Pendiente({
@@ -14,6 +13,8 @@ class Pendiente {
     required this.horaFin,
     required this.notas,
     required this.hoja,
+    required this.grupo,
+    this.involucradas = const [],
     this.checklist = const [],
     this.etiquetas = const [],
     this.comentarios = const [],
@@ -31,6 +32,12 @@ class Pendiente {
 
   /// Pestaña de la hoja de cálculo de la que viene (MATEO, JOSS, EQUIPO DINAMITA).
   final String hoja;
+
+  /// Nombre de la persona dueña, o "Compartidas". Lo calcula el mapper con la lista de personal.
+  final String grupo;
+
+  /// Personas del personal que participan.
+  final List<String> involucradas;
   final List<ChecklistItem> checklist;
   final List<String> etiquetas;
   final List<Comentario> comentarios;
@@ -38,23 +45,11 @@ class Pendiente {
   bool get estaCompletada => estado.toLowerCase() == 'completada';
   bool get estaAbierta => estado.isNotEmpty && !estaCompletada;
 
-  bool _incluye(String nombre) =>
-      responsables.any((r) => r.toLowerCase().startsWith(nombre.toLowerCase()));
+  bool get esCompartida => grupo == 'Compartidas';
 
-  /// Mateo y Joss juntos son "Compartidas"; si no aparece ninguno, manda la pestaña de origen.
-  Grupo get grupo {
-    final m = _incluye('mateo');
-    final j = _incluye('joss');
-    if (m && j) return Grupo.compartidas;
-    if (m) return Grupo.mateo;
-    if (j) return Grupo.joss;
-    return hoja.toUpperCase() == 'JOSS' ? Grupo.joss : Grupo.mateo;
-  }
-
-  bool perteneceA(Persona persona) =>
-      grupo == Grupo.compartidas ||
-      (persona == Persona.mateo && grupo == Grupo.mateo) ||
-      (persona == Persona.joss && grupo == Grupo.joss);
+  /// Una persona ve sus pendientes y las compartidas donde participa.
+  bool perteneceA(String persona) =>
+      grupo == persona || (esCompartida && involucradas.contains(persona));
 
   bool estaVencida(DateTime hoy) {
     final f = fecha;
@@ -82,6 +77,8 @@ class Pendiente {
         horaFin: horaFin,
         notas: notas,
         hoja: hoja,
+        grupo: grupo,
+        involucradas: involucradas,
         checklist: checklist ?? this.checklist,
         etiquetas: etiquetas,
         comentarios: comentarios ?? this.comentarios,

@@ -39,6 +39,26 @@ void main() {
     expect(p.pasosHechos, 1);
     expect(p.comentarios.single.autor, 'Joss');
     expect(panel.configuracion.opciones.estados, ['No iniciada', 'En curso']);
+    expect(p.grupo, 'Mateo');
+  });
+
+  test('usa la lista de personal que manda el panel', () {
+    final panel = PendienteMapper.panel({
+      'personal': ['Mateo', 'Joss', 'Ana'],
+      'tareas': [
+        {'tarea': 'A', 'responsables': ['Ana'], 'hoja': 'ANA'},
+        {'tarea': 'B', 'responsables': ['Ana', 'Joss'], 'hoja': 'EQUIPO DINAMITA'},
+      ],
+      'config': {},
+    });
+    expect(panel.personal.nombres, ['Mateo', 'Joss', 'Ana']);
+    expect(panel.pendientes.map((p) => p.grupo), ['Ana', 'Compartidas']);
+    expect(panel.pendientes[1].involucradas, ['Ana', 'Joss']);
+  });
+
+  test('sin lista de personal (panel antiguo) usa Mateo y Joss', () {
+    final panel = PendienteMapper.panel({'tareas': [], 'config': {}});
+    expect(panel.personal.nombres, ['Mateo', 'Joss']);
   });
 
   test('tolera campos vacíos o ausentes', () {

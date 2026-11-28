@@ -6,6 +6,8 @@ abstract class PanelRemoteDataSource {
   Future<void> agregar(Map<String, dynamic> datos);
   Future<void> actualizar(Map<String, dynamic> datos);
   Future<void> comentar(Map<String, dynamic> datos);
+  Future<List<String>> agregarPersona(Map<String, dynamic> datos);
+  Future<List<String>> quitarPersona(String nombre);
 }
 
 class PanelRemoteDataSourceImpl implements PanelRemoteDataSource {
@@ -25,4 +27,15 @@ class PanelRemoteDataSourceImpl implements PanelRemoteDataSource {
 
   @override
   Future<void> comentar(Map<String, dynamic> datos) => _cliente.llamar('comentar', datos);
+
+  List<String> _personal(dynamic r) =>
+      ((r as Map)['personal'] as List).map((e) => e.toString()).toList();
+
+  @override
+  Future<List<String>> agregarPersona(Map<String, dynamic> datos) async =>
+      _personal(await _cliente.llamar('agregarPersona', datos));
+
+  @override
+  Future<List<String>> quitarPersona(String nombre) async =>
+      _personal(await _cliente.llamar('quitarPersona', {'nombre': nombre}));
 }

@@ -6,6 +6,9 @@ import 'package:panel_pendientes/domain/entities/nuevo_pendiente.dart';
 import 'package:panel_pendientes/domain/entities/pendiente.dart';
 import 'package:panel_pendientes/domain/entities/persona.dart';
 import 'package:panel_pendientes/domain/repositories/pendientes_escritura.dart';
+import 'package:panel_pendientes/domain/repositories/personal_repository.dart';
+import 'package:panel_pendientes/domain/usecases/agregar_persona.dart';
+import 'package:panel_pendientes/domain/usecases/quitar_persona.dart';
 import 'package:panel_pendientes/domain/usecases/agregar_pendiente.dart';
 import 'package:panel_pendientes/domain/usecases/alternar_paso.dart';
 import 'package:panel_pendientes/domain/usecases/comentar_pendiente.dart';
@@ -38,10 +41,13 @@ Pendiente _p(String tarea, {DateTime? fecha, String hora = '', List<ChecklistIte
       horaFin: '',
       notas: '',
       hoja: 'MATEO',
+      grupo: 'Mateo',
+      involucradas: const ['Mateo'],
       checklist: checklist,
     );
 
 void main() {
+  personalTests();
   test('AgregarPendiente rechaza nombre vacío y sin responsables', () {
     final caso = AgregarPendiente(_EscrituraFalsa());
     expect(
@@ -83,5 +89,41 @@ void main() {
       _p('otro día', fecha: DateTime(2026, 12, 3)),
     ];
     expect(pendientesDelDia(lista, dia).map((p) => p.tarea), ['temprano', 'tarde', 'sin hora']);
+  });
+}
+
+class _PersonalFalso implements PersonalRepository {
+  final llamadas = <String>[];
+
+  @override
+  Future<List<Persona>> agregarPersona(String nombre, {String correo = ''}) async {
+    llamadas.add('agregar:$nombre');
+    return [Persona.mateo, Persona.joss, Persona(nombre)];
+  }
+
+  @override
+  Future<List<Persona>> quitarPersona(String nombre) async {
+    llamadas.add('quitar:$nombre');
+    return Persona.base;
+  }
+}
+
+void personalTests() {
+  test('AgregarPersona valida el nombre y limpia espacios', () async {
+    final repo = _PersonalFalso();
+    final caso = AgregarPersona(repo);
+    expect(() => caso('A'), throwsA(isA<AppException>()));
+    expect(() => caso('Ana123'), throwsA(isA<AppException>()));
+    final lista = await caso('  Ana   María ');
+    expect(lista.last.nombre, 'Ana María');
+    expect(repo.llamadas, ['agregar:Ana María']);
+  });
+
+  test('QuitarPersona no deja quitar a Mateo ni a Joss', () async {
+    final repo = _PersonalFalso();
+    final caso = QuitarPersona(repo);
+    expect(() => caso(Persona.mateo), throwsA(isA<AppException>()));
+    await caso(const Persona('Ana'));
+    expect(repo.llamadas, ['quitar:Ana']);
   });
 }

@@ -94,7 +94,7 @@ class _Tarjeta extends StatelessWidget {
           padding: const EdgeInsets.all(10),
           child: Row(
             children: [
-              CircleAvatar(radius: 5, backgroundColor: colorDeGrupo(pendiente.grupo)),
+              CircleAvatar(radius: 5, backgroundColor: colorDeGrupo(pendiente.grupo, context.watch<PanelNotifier>().personal)),
               const SizedBox(width: 8),
               Expanded(child: Text(pendiente.tarea)),
             ],

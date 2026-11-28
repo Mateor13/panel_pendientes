@@ -23,7 +23,7 @@ class AjustesRepositoryImpl implements AjustesRepository {
     return Conexion(
       url: url,
       token: token,
-      yo: Persona.values.firstWhere((p) => p.name == yo, orElse: () => Persona.mateo),
+      yo: Persona(yo == null || yo.isEmpty ? 'Mateo' : yo),
     );
   }
 
@@ -31,6 +31,6 @@ class AjustesRepositoryImpl implements AjustesRepository {
   Future<void> guardar(Conexion conexion) async {
     await _almacen.write(key: _kUrl, value: conexion.url.trim());
     await _almacen.write(key: _kToken, value: conexion.token.trim());
-    await _almacen.write(key: _kYo, value: conexion.yo.name);
+    await _almacen.write(key: _kYo, value: conexion.yo.nombre);
   }
 }

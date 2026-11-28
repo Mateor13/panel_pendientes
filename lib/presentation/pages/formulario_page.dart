@@ -4,6 +4,7 @@ import 'package:provider/provider.dart';
 import '../../core/utils/fechas.dart';
 import '../../domain/entities/nuevo_pendiente.dart';
 import '../../domain/entities/persona.dart';
+import '../state/ajustes_notifier.dart';
 import '../state/panel_notifier.dart';
 
 class FormularioPage extends StatefulWidget {
@@ -19,7 +20,7 @@ class _FormularioPageState extends State<FormularioPage> {
   final _clave = GlobalKey<FormState>();
   final _tarea = TextEditingController();
   final _notas = TextEditingController();
-  final Set<Persona> _responsables = {Persona.mateo};
+  final Set<Persona> _responsables = {};
   String? _estado;
   String? _prioridad;
   String? _local;
@@ -31,6 +32,7 @@ class _FormularioPageState extends State<FormularioPage> {
   void initState() {
     super.initState();
     _fecha = widget.fechaInicial;
+    _responsables.add(context.read<AjustesNotifier>().conexion?.yo ?? Persona.mateo);
   }
 
   @override
@@ -91,7 +93,7 @@ class _FormularioPageState extends State<FormularioPage> {
             Wrap(
               spacing: 8,
               children: [
-                for (final p in Persona.values)
+                for (final p in context.read<PanelNotifier>().personal.personas)
                   FilterChip(
                     label: Text(p.nombre),
                     selected: _responsables.contains(p),

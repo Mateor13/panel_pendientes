@@ -1,15 +1,15 @@
 import '../../core/utils/fechas.dart';
 import '../../domain/entities/cambios_pendiente.dart';
-import '../../domain/entities/configuracion.dart';
 import '../../domain/entities/nuevo_pendiente.dart';
 import '../../domain/entities/panel.dart';
 import '../../domain/entities/persona.dart';
 import '../../domain/repositories/panel_repository.dart';
 import '../../domain/repositories/pendientes_escritura.dart';
+import '../../domain/repositories/personal_repository.dart';
 import '../datasources/panel_remote_datasource.dart';
 import '../models/pendiente_mapper.dart';
 
-class PanelRepositoryImpl implements PanelRepository, PendientesEscritura {
+class PanelRepositoryImpl implements PanelRepository, PendientesEscritura, PersonalRepository {
   PanelRepositoryImpl(this._remoto);
 
   final PanelRemoteDataSource _remoto;
@@ -17,17 +17,8 @@ class PanelRepositoryImpl implements PanelRepository, PendientesEscritura {
   @override
   Future<Panel> obtenerPanel() async => PendienteMapper.panel(await _remoto.leer());
 
-  /// Misma regla que el panel web: juntos van a la hoja de equipo.
-  static String hojaPara(List<Persona> responsables) {
-    final m = responsables.contains(Persona.mateo);
-    final j = responsables.contains(Persona.joss);
-    if (m && j) return Configuracion.hojaEquipo;
-    return j ? 'JOSS' : 'MATEO';
-  }
-
   @override
   Future<void> agregar(NuevoPendiente nuevo, Persona actor) => _remoto.agregar({
-        'hoja': hojaPara(nuevo.responsables),
         'tarea': nuevo.tarea.trim(),
         'estado': nuevo.estado,
         'prioridad': nuevo.prioridad,
@@ -54,4 +45,12 @@ class PanelRepositoryImpl implements PanelRepository, PendientesEscritura {
   @override
   Future<void> comentar(String tarea, String texto, Persona autor) =>
       _remoto.comentar({'tarea': tarea, 'autor': autor.nombre, 'texto': texto});
+
+  @override
+  Future<List<Persona>> agregarPersona(String nombre, {String correo = ''}) async =>
+      (await _remoto.agregarPersona({'nombre': nombre, 'correo': correo})).map(Persona.new).toList();
+
+  @override
+  Future<List<Persona>> quitarPersona(String nombre) async =>
+      (await _remoto.quitarPersona(nombre)).map(Persona.new).toList();
 }

@@ -9,10 +9,12 @@ import 'data/datasources/panel_remote_datasource.dart';
 import 'data/repositories/ajustes_repository_impl.dart';
 import 'data/repositories/panel_repository_impl.dart';
 import 'domain/usecases/agregar_pendiente.dart';
+import 'domain/usecases/agregar_persona.dart';
 import 'domain/usecases/alternar_paso.dart';
 import 'domain/usecases/cambiar_estado.dart';
 import 'domain/usecases/comentar_pendiente.dart';
 import 'domain/usecases/obtener_panel.dart';
+import 'domain/usecases/quitar_persona.dart';
 import 'domain/usecases/reprogramar_pendiente.dart';
 import 'presentation/state/ajustes_notifier.dart';
 import 'presentation/state/panel_notifier.dart';
@@ -38,6 +40,8 @@ Future<void> main() async {
             reprogramar: ReprogramarPendiente(repo),
             alternarPaso: AlternarPaso(repo),
             comentar: ComentarPendiente(repo),
+            agregarPersona: AgregarPersona(repo),
+            quitarPersona: QuitarPersona(repo),
             ajustes: ajustesRepo,
           ),
         ),

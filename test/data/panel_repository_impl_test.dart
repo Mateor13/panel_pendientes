@@ -18,15 +18,13 @@ class _RemotoFalso implements PanelRemoteDataSource {
   Future<void> actualizar(Map<String, dynamic> datos) async => ultimoActualizar = datos;
   @override
   Future<void> comentar(Map<String, dynamic> datos) async {}
+  @override
+  Future<List<String>> agregarPersona(Map<String, dynamic> datos) async => ['Mateo', 'Joss', '${datos['nombre']}'];
+  @override
+  Future<List<String>> quitarPersona(String nombre) async => ['Mateo', 'Joss'];
 }
 
 void main() {
-  test('elige la hoja según los responsables', () {
-    expect(PanelRepositoryImpl.hojaPara([Persona.mateo, Persona.joss]), 'EQUIPO DINAMITA');
-    expect(PanelRepositoryImpl.hojaPara([Persona.joss]), 'JOSS');
-    expect(PanelRepositoryImpl.hojaPara([Persona.mateo]), 'MATEO');
-  });
-
   test('agregar envía el formato que espera el panel', () async {
     final remoto = _RemotoFalso();
     await PanelRepositoryImpl(remoto).agregar(
@@ -42,7 +40,7 @@ void main() {
     );
     expect(remoto.ultimoAgregar!['tarea'], 'Pagar luz');
     expect(remoto.ultimoAgregar!['fecha'], '2026-12-02');
-    expect(remoto.ultimoAgregar!['hoja'], 'MATEO');
+    expect(remoto.ultimoAgregar!.containsKey('hoja'), isFalse); // la hoja la decide el panel
     expect(remoto.ultimoAgregar!['actor'], 'Mateo');
   });
 
@@ -59,5 +57,11 @@ void main() {
         {'t': 'Boceto', 'ok': true},
       ],
     });
+  });
+
+  test('agregar y quitar personal devuelve la lista actualizada', () async {
+    final repo = PanelRepositoryImpl(_RemotoFalso());
+    expect((await repo.agregarPersona('Ana')).map((p) => p.nombre), ['Mateo', 'Joss', 'Ana']);
+    expect((await repo.quitarPersona('Ana')).map((p) => p.nombre), ['Mateo', 'Joss']);
   });
 }

@@ -3,6 +3,8 @@ import '../../domain/entities/checklist_item.dart';
 import '../../domain/entities/comentario.dart';
 import '../../domain/entities/configuracion.dart';
 import '../../domain/entities/panel.dart';
+import '../../domain/entities/persona.dart';
+import '../../domain/entities/personal.dart';
 import '../../domain/entities/pendiente.dart';
 
 List<String> _textos(Object? valor) =>
@@ -12,7 +14,7 @@ List<String> _textos(Object? valor) =>
 class PendienteMapper {
   const PendienteMapper._();
 
-  static Pendiente pendiente(Map<String, dynamic> j) {
+  static Pendiente pendiente(Map<String, dynamic> j, [Personal personal = Personal.base]) {
     final checklist = (j['checklist'] is List)
         ? (j['checklist'] as List)
             .whereType<Map>()
@@ -25,17 +27,21 @@ class PendienteMapper {
             .map((m) => Comentario(autor: '${m['u'] ?? ''}', texto: '${m['t'] ?? ''}', fecha: '${m['f'] ?? ''}'))
             .toList()
         : <Comentario>[];
+    final responsables = _textos(j['responsables']);
+    final hoja = '${j['hoja'] ?? ''}';
     return Pendiente(
       tarea: '${j['tarea'] ?? ''}',
       estado: '${j['estado'] ?? ''}',
-      responsables: _textos(j['responsables']),
+      responsables: responsables,
       prioridad: '${j['prioridad'] ?? ''}',
       local: '${j['local'] ?? ''}',
       fecha: parsearFechaIso('${j['fecha'] ?? ''}'),
       hora: '${j['hora'] ?? ''}',
       horaFin: '${j['horaFin'] ?? ''}',
       notas: '${j['notas'] ?? ''}',
-      hoja: '${j['hoja'] ?? ''}',
+      hoja: hoja,
+      grupo: personal.grupoDe(responsables, hoja),
+      involucradas: personal.involucradas(responsables).map((p) => p.nombre).toList(),
       checklist: checklist,
       etiquetas: _textos(j['etiquetas']),
       comentarios: comentarios,
@@ -56,11 +62,19 @@ class PendienteMapper {
     return Configuracion(hojas);
   }
 
+  /// Lista de personal; si el panel no la manda (versión antigua), Mateo y Joss.
+  static Personal personal(Object? crudo) {
+    final nombres = _textos(crudo).where((n) => n.trim().isNotEmpty).toList();
+    return nombres.isEmpty ? Personal.base : Personal(nombres.map(Persona.new).toList());
+  }
+
   static Panel panel(Map<String, dynamic> j) {
+    final personal = PendienteMapper.personal(j['personal']);
     final lista = (j['tareas'] is List) ? j['tareas'] as List : const [];
     return Panel(
-      pendientes: lista.whereType<Map>().map((m) => pendiente(Map<String, dynamic>.from(m))).toList(),
+      pendientes: lista.whereType<Map>().map((m) => pendiente(Map<String, dynamic>.from(m), personal)).toList(),
       configuracion: configuracion(Map<String, dynamic>.from((j['config'] as Map?) ?? const {})),
+      personal: personal,
     );
   }
 }

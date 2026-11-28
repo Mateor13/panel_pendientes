@@ -1,20 +1,22 @@
-/// Personas que usan el panel.
-enum Persona {
-  mateo('Mateo'),
-  joss('Joss');
-
+/// Una persona del personal. La lista la define el panel (Mateo y Joss siempre están).
+class Persona {
   const Persona(this.nombre);
 
   final String nombre;
-}
 
-/// A quién pertenece un pendiente.
-enum Grupo {
-  mateo('Mateo'),
-  joss('Joss'),
-  compartidas('Compartidas');
+  static const mateo = Persona('Mateo');
+  static const joss = Persona('Joss');
+  static const base = [mateo, joss];
 
-  const Grupo(this.etiqueta);
+  /// Mateo y Joss no se pueden quitar.
+  bool get esBase => nombre == 'Mateo' || nombre == 'Joss';
 
-  final String etiqueta;
+  @override
+  bool operator ==(Object other) => other is Persona && other.nombre == nombre;
+
+  @override
+  int get hashCode => nombre.hashCode;
+
+  @override
+  String toString() => nombre;
 }

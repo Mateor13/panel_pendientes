@@ -1,7 +1,9 @@
 import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
 
 import '../../core/utils/fechas.dart';
 import '../../domain/entities/pendiente.dart';
+import '../state/panel_notifier.dart';
 import 'colores.dart';
 
 class PendienteTile extends StatelessWidget {
@@ -23,7 +25,7 @@ class PendienteTile extends StatelessWidget {
     ];
     return ListTile(
       onTap: onTap,
-      leading: CircleAvatar(radius: 6, backgroundColor: colorDeGrupo(p.grupo)),
+      leading: CircleAvatar(radius: 6, backgroundColor: colorDeGrupo(p.grupo, context.watch<PanelNotifier>().personal)),
       title: Text(
         p.tarea,
         style: TextStyle(decoration: p.estaCompletada ? TextDecoration.lineThrough : null),
