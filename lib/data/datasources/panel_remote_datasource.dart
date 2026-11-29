@@ -16,8 +16,7 @@ class PanelRemoteDataSourceImpl implements PanelRemoteDataSource {
   final PanelApiClient _cliente;
 
   @override
-  Future<Map<String, dynamic>> leer() async =>
-      Map<String, dynamic>.from(await _cliente.llamar('leer') as Map);
+  Future<Map<String, dynamic>> leer() async => Map<String, dynamic>.from(await _cliente.llamar('leer') as Map);
 
   @override
   Future<void> agregar(Map<String, dynamic> datos) => _cliente.llamar('agregar', datos);
@@ -28,8 +27,7 @@ class PanelRemoteDataSourceImpl implements PanelRemoteDataSource {
   @override
   Future<void> comentar(Map<String, dynamic> datos) => _cliente.llamar('comentar', datos);
 
-  List<String> _personal(dynamic r) =>
-      ((r as Map)['personal'] as List).map((e) => e.toString()).toList();
+  List<String> _personal(dynamic r) => ((r as Map)['personal'] as List).map((e) => e.toString()).toList();
 
   @override
   Future<List<String>> agregarPersona(Map<String, dynamic> datos) async =>

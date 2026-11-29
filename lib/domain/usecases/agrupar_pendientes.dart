@@ -11,8 +11,8 @@ enum AgruparPor {
   etiqueta('Etiqueta'),
   fecha('Fecha');
 
-  const AgruparPor(this.etiqueta);
-  final String etiqueta;
+  const AgruparPor(this.nombre);
+  final String nombre;
 }
 
 String _etiquetaDe(Pendiente p, AgruparPor modo, DateTime hoy) {

@@ -2,19 +2,27 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 import '../../core/utils/fechas.dart';
+import '../../domain/entities/checklist_item.dart';
 import '../../domain/entities/nuevo_pendiente.dart';
 import '../../domain/entities/plantilla.dart';
 import '../../domain/entities/persona.dart';
 import '../state/ajustes_notifier.dart';
 import '../state/panel_notifier.dart';
+import '../theme/tema.dart';
+import '../widgets/colores.dart';
+import '../widgets/comunes.dart';
+import '../widgets/editor_checklist.dart';
 
 class FormularioPage extends StatefulWidget {
-  const FormularioPage({super.key, this.fechaInicial, this.inicial});
+  const FormularioPage({super.key, this.fechaInicial, this.inicial, this.esCopia = false});
 
   final DateTime? fechaInicial;
 
   /// Datos con los que arranca el formulario (una copia de otro pendiente, por ejemplo).
   final NuevoPendiente? inicial;
+
+  /// Viene de «Duplicar» (solo cambia el título).
+  final bool esCopia;
 
   @override
   State<FormularioPage> createState() => _FormularioPageState();
@@ -27,7 +35,7 @@ class _FormularioPageState extends State<FormularioPage> {
   final Set<Persona> _responsables = {};
   String? _estado;
   String? _prioridad;
-  String? _local;
+  List<String> _locales = [];
   DateTime? _fecha;
   TimeOfDay? _hora;
   bool _guardando = false;
@@ -44,7 +52,7 @@ class _FormularioPageState extends State<FormularioPage> {
     if (i != null) {
       _cargar(i);
     } else {
-      _responsables.add(context.read<AjustesNotifier>().conexion?.yo ?? Persona.mateo);
+      _responsables.add(context.read<AjustesNotifier>().yo ?? Persona.mateo);
     }
   }
 
@@ -57,7 +65,7 @@ class _FormularioPageState extends State<FormularioPage> {
       ..addAll(n.responsables);
     _estado = n.estado.isEmpty ? null : n.estado;
     _prioridad = n.prioridad.isEmpty ? null : n.prioridad;
-    _local = n.locales.isEmpty ? null : n.locales.first;
+    _locales = [...n.locales];
     _fecha = n.fecha ?? _fecha;
     final partes = n.hora.split(':');
     _hora = partes.length == 2 && int.tryParse(partes[0]) != null && int.tryParse(partes[1]) != null
@@ -70,7 +78,6 @@ class _FormularioPageState extends State<FormularioPage> {
     if (op != null) {
       if (_estado != null && !op.estados.contains(_estado)) _estado = null;
       if (_prioridad != null && !op.prioridades.contains(_prioridad)) _prioridad = null;
-      if (_local != null && !op.locales.contains(_local)) _local = null;
     }
   }
 
@@ -103,7 +110,7 @@ class _FormularioPageState extends State<FormularioPage> {
           tarea: _tarea.text.trim(),
           prioridad: _prioridad ?? '',
           responsables: _responsables.map((p) => p.nombre).toList(),
-          locales: _local == null ? const [] : [_local!],
+          locales: _locales,
           notas: _notas.text.trim(),
           pasos: _pasos,
           etiquetas: _etiquetas,
@@ -134,7 +141,7 @@ class _FormularioPageState extends State<FormularioPage> {
       estado: _estado ?? opciones.estados.first,
       prioridad: _prioridad ?? (opciones.prioridades.contains('Medio') ? 'Medio' : opciones.prioridades.first),
       responsables: _responsables.toList(),
-      locales: _local == null ? const [] : [_local!],
+      locales: _locales,
       fecha: _fecha,
       hora: _hora == null ? '' : horaTexto(_hora!.hour, _hora!.minute),
       notas: _notas.text.trim(),
@@ -152,171 +159,367 @@ class _FormularioPageState extends State<FormularioPage> {
 
   Widget _seccionPlantillas(BuildContext context) {
     final plantillas = context.watch<PanelNotifier>().plantillas;
-    return ExpansionTile(
-      tilePadding: EdgeInsets.zero,
-      title: const Text('Plantillas'),
-      children: [
-        if (plantillas.isNotEmpty)
-          Row(
-            children: [
-              Expanded(
-                child: DropdownButtonFormField<Plantilla>(
-                  value: plantillas.contains(_plantillaElegida) ? _plantillaElegida : null,
-                  decoration: const InputDecoration(labelText: 'Elegir plantilla', border: OutlineInputBorder(), isDense: true),
-                  items: [for (final p in plantillas) DropdownMenuItem(value: p, child: Text(p.nombre))],
-                  onChanged: (v) => setState(() => _plantillaElegida = v),
-                ),
-              ),
-              TextButton(
-                onPressed: _plantillaElegida == null ? null : () => _aplicarPlantilla(_plantillaElegida!),
-                child: const Text('Aplicar'),
-              ),
-              IconButton(
-                tooltip: 'Borrar plantilla',
-                icon: const Icon(Icons.delete_outline),
-                onPressed: _plantillaElegida == null
-                    ? null
-                    : () async {
-                        await context.read<PanelNotifier>().borrarPlantilla(_plantillaElegida!.nombre);
-                        setState(() => _plantillaElegida = null);
-                      },
-              ),
-            ],
+    final esquema = Theme.of(context).colorScheme;
+    return Card(
+      clipBehavior: Clip.antiAlias,
+      child: Theme(
+        data: Theme.of(context).copyWith(dividerColor: Colors.transparent),
+        child: ExpansionTile(
+          leading: Icon(Icons.auto_awesome_mosaic_outlined, color: esquema.primary),
+          title: const Text('Plantillas', style: TextStyle(fontWeight: FontWeight.w700)),
+          subtitle: Text(
+            plantillas.isEmpty ? 'Guarda este pendiente para reutilizarlo' : '${plantillas.length} guardadas',
+            style: TextStyle(color: esquema.onSurfaceVariant, fontSize: 12),
           ),
-        const SizedBox(height: 8),
-        Row(
+          childrenPadding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
           children: [
-            Expanded(
-              child: TextField(
-                controller: _nombrePlantilla,
-                maxLength: 40,
-                decoration: const InputDecoration(
-                  labelText: 'Guardar esto como plantilla',
-                  border: OutlineInputBorder(),
-                  isDense: true,
-                  counterText: '',
-                ),
+            if (plantillas.isNotEmpty) ...[
+              Wrap(
+                spacing: 6,
+                runSpacing: 6,
+                children: [
+                  for (final p in plantillas)
+                    ChoiceChip(
+                      label: Text(p.nombre),
+                      selected: _plantillaElegida == p,
+                      onSelected: (v) => setState(() => _plantillaElegida = v ? p : null),
+                    ),
+                ],
               ),
-            ),
-            TextButton(onPressed: _guardarPlantilla, child: const Text('Guardar')),
-          ],
-        ),
-        const SizedBox(height: 12),
-      ],
-    );
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final opciones = context.read<PanelNotifier>().panel?.configuracion.opciones;
-    if (opciones == null) {
-      return Scaffold(appBar: AppBar(), body: const Center(child: Text('Carga el panel primero.')));
-    }
-    return Scaffold(
-      appBar: AppBar(title: Text(widget.inicial == null ? 'Nuevo pendiente' : 'Nuevo pendiente (copia)')),
-      body: Form(
-        key: _clave,
-        child: ListView(
-          padding: const EdgeInsets.all(16),
-          children: [
-            _seccionPlantillas(context),
-            TextFormField(
-              controller: _tarea,
-              maxLength: 200,
-              decoration: const InputDecoration(labelText: 'Tarea', border: OutlineInputBorder()),
-              validator: (v) => (v == null || v.trim().isEmpty) ? 'Escribe el nombre de la tarea.' : null,
-            ),
-            const SizedBox(height: 8),
-            Wrap(
-              spacing: 8,
-              children: [
-                for (final p in context.read<PanelNotifier>().personal.personas)
-                  FilterChip(
-                    label: Text(p.nombre),
-                    selected: _responsables.contains(p),
-                    onSelected: (v) => setState(() => v ? _responsables.add(p) : _responsables.remove(p)),
+              const SizedBox(height: 8),
+              Row(
+                children: [
+                  FilledButton.tonalIcon(
+                    onPressed: _plantillaElegida == null ? null : () => _aplicarPlantilla(_plantillaElegida!),
+                    icon: const Icon(Icons.download_done_rounded, size: 18),
+                    label: const Text('Aplicar'),
                   ),
-              ],
-            ),
-            const SizedBox(height: 12),
-            DropdownButtonFormField<String>(
-              value: _estado ?? opciones.estados.first,
-              decoration: const InputDecoration(labelText: 'Estado', border: OutlineInputBorder()),
-              items: [for (final e in opciones.estados) DropdownMenuItem(value: e, child: Text(e))],
-              onChanged: (v) => setState(() => _estado = v),
-            ),
-            const SizedBox(height: 12),
-            DropdownButtonFormField<String>(
-              value: _prioridad ?? (opciones.prioridades.contains('Medio') ? 'Medio' : opciones.prioridades.first),
-              decoration: const InputDecoration(labelText: 'Prioridad', border: OutlineInputBorder()),
-              items: [for (final e in opciones.prioridades) DropdownMenuItem(value: e, child: Text(e))],
-              onChanged: (v) => setState(() => _prioridad = v),
-            ),
-            const SizedBox(height: 12),
-            DropdownButtonFormField<String>(
-              value: _local,
-              decoration: const InputDecoration(labelText: 'Local', border: OutlineInputBorder()),
-              items: [for (final e in opciones.locales) DropdownMenuItem(value: e, child: Text(e))],
-              onChanged: (v) => setState(() => _local = v),
-            ),
-            const SizedBox(height: 12),
+                  const SizedBox(width: 6),
+                  IconButton(
+                    tooltip: 'Borrar plantilla',
+                    icon: const Icon(Icons.delete_outline_rounded),
+                    onPressed: _plantillaElegida == null
+                        ? null
+                        : () async {
+                            await context.read<PanelNotifier>().borrarPlantilla(_plantillaElegida!.nombre);
+                            setState(() => _plantillaElegida = null);
+                          },
+                  ),
+                ],
+              ),
+              const SizedBox(height: 12),
+            ],
             Row(
               children: [
                 Expanded(
-                  child: OutlinedButton.icon(
-                    icon: const Icon(Icons.event),
-                    label: Text(_fecha == null ? 'Fecha' : fechaCorta(_fecha!)),
-                    onPressed: () async {
-                      final hoy = soloDia(DateTime.now());
-                      final f = await showDatePicker(
-                        context: context,
-                        initialDate: _fecha ?? hoy,
-                        firstDate: DateTime(hoy.year - 1),
-                        lastDate: DateTime(hoy.year + 3),
-                      );
-                      if (f != null) setState(() => _fecha = f);
-                    },
+                  child: TextField(
+                    controller: _nombrePlantilla,
+                    maxLength: 40,
+                    decoration: const InputDecoration(
+                      hintText: 'Nombre de la plantilla',
+                      isDense: true,
+                      counterText: '',
+                    ),
                   ),
                 ),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: OutlinedButton.icon(
-                    icon: const Icon(Icons.schedule),
-                    label: Text(_hora == null ? 'Hora' : horaTexto(_hora!.hour, _hora!.minute)),
-                    onPressed: () async {
-                      final h = await showTimePicker(context: context, initialTime: _hora ?? TimeOfDay.now());
-                      if (h != null) setState(() => _hora = h);
-                    },
-                  ),
-                ),
+                const SizedBox(width: 8),
+                OutlinedButton(onPressed: _guardarPlantilla, child: const Text('Guardar')),
               ],
-            ),
-            const SizedBox(height: 12),
-            TextFormField(
-              controller: _notas,
-              maxLength: 500,
-              maxLines: 3,
-              decoration: const InputDecoration(labelText: 'Notas', border: OutlineInputBorder()),
-            ),
-            if (_pasos.isNotEmpty || _etiquetas.isNotEmpty)
-              Padding(
-                padding: const EdgeInsets.only(top: 8),
-                child: Text(
-                  [
-                    if (_pasos.isNotEmpty) '${_pasos.length} pasos de checklist',
-                    if (_etiquetas.isNotEmpty) _etiquetas.map((e) => '#$e').join(' '),
-                  ].join(' · '),
-                  style: Theme.of(context).textTheme.bodySmall,
-                ),
-              ),
-            const SizedBox(height: 12),
-            FilledButton(
-              onPressed: _guardando ? null : _guardar,
-              child: Text(_guardando ? 'Guardando…' : 'Guardar'),
             ),
           ],
         ),
       ),
     );
   }
+
+  Future<void> _elegirFecha() async {
+    final hoy = soloDia(DateTime.now());
+    final f = await showDatePicker(
+      context: context,
+      initialDate: _fecha ?? hoy,
+      firstDate: DateTime(hoy.year - 1),
+      lastDate: DateTime(hoy.year + 3),
+    );
+    if (f != null) setState(() => _fecha = f);
+  }
+
+  Future<void> _elegirHora() async {
+    final h = await showTimePicker(context: context, initialTime: _hora ?? TimeOfDay.now());
+    if (h != null) setState(() => _hora = h);
+  }
+
+  static Color _colorPrioridad(String p) {
+    final c = colorDePrioridad(p);
+    return c == Colors.transparent ? const Color(0xFF94A3B8) : c;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final notifier = context.read<PanelNotifier>();
+    final opciones = notifier.panel?.configuracion.opciones;
+    if (opciones == null) {
+      return Scaffold(
+        appBar: AppBar(),
+        body: const Vacio(icono: Icons.cloud_off_rounded, titulo: 'Carga el panel primero'),
+      );
+    }
+    final esquema = Theme.of(context).colorScheme;
+    final personal = notifier.personal;
+    final estadoActual = _estado ?? opciones.estados.first;
+    final prioridadActual =
+        _prioridad ?? (opciones.prioridades.contains('Medio') ? 'Medio' : opciones.prioridades.first);
+    const sinBorde = InputBorder.none;
+
+    return Scaffold(
+      backgroundColor: esquema.surfaceContainerLow,
+      appBar: AppBar(
+        backgroundColor: esquema.surfaceContainerLow,
+        leading: IconButton(
+          icon: const Icon(Icons.close_rounded),
+          tooltip: 'Cancelar',
+          onPressed: () => Navigator.of(context).maybePop(),
+        ),
+        title: Text(
+          widget.esCopia ? 'Nuevo pendiente (copia)' : 'Nuevo pendiente',
+          style: Theme.of(context).textTheme.titleMedium,
+        ),
+        actions: [
+          Padding(
+            padding: const EdgeInsets.only(right: 12),
+            child: FilledButton(
+              style: FilledButton.styleFrom(minimumSize: const Size(0, 38)),
+              onPressed: _guardando ? null : _guardar,
+              child: Text(_guardando ? 'Guardando…' : 'Crear'),
+            ),
+          ),
+        ],
+      ),
+      body: Form(
+        key: _clave,
+        child: ListView(
+          padding: const EdgeInsets.fromLTRB(20, 4, 20, 32),
+          children: [
+            Centrado(
+              ancho: 720,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  TextFormField(
+                    controller: _tarea,
+                    maxLength: 200,
+                    autofocus: widget.inicial == null,
+                    maxLines: null,
+                    style: Theme.of(context).textTheme.headlineSmall,
+                    decoration: InputDecoration(
+                      hintText: 'Sin título',
+                      hintStyle: Theme.of(context).textTheme.headlineSmall?.copyWith(color: esquema.outline),
+                      filled: false,
+                      border: sinBorde,
+                      enabledBorder: sinBorde,
+                      focusedBorder: sinBorde,
+                      errorBorder: sinBorde,
+                      focusedErrorBorder: sinBorde,
+                      contentPadding: const EdgeInsets.symmetric(vertical: 8),
+                      counterText: '',
+                    ),
+                    validator: (v) => (v == null || v.trim().isEmpty) ? 'Escribe el nombre de la tarea.' : null,
+                  ),
+                  const SizedBox(height: 8),
+                  _Fila(
+                    icono: Icons.people_outline_rounded,
+                    nombre: 'Responsables',
+                    child: Wrap(
+                      spacing: 6,
+                      runSpacing: 6,
+                      children: [
+                        for (final p in personal.personas)
+                          FilterChip(
+                            avatar: AvatarPersona(nombre: p.nombre, personal: personal, tamano: 20),
+                            label: Text(p.nombre),
+                            selected: _responsables.contains(p),
+                            side: BorderSide(
+                              color:
+                                  _responsables.contains(p) ? colorDeGrupo(p.nombre, personal) : esquema.outlineVariant,
+                            ),
+                            selectedColor: fondoSuave(context, colorDeGrupo(p.nombre, personal)),
+                            onSelected: (v) => setState(() => v ? _responsables.add(p) : _responsables.remove(p)),
+                          ),
+                      ],
+                    ),
+                  ),
+                  _Fila(
+                    icono: Icons.radio_button_checked_rounded,
+                    nombre: 'Estado',
+                    child: Wrap(
+                      spacing: 6,
+                      runSpacing: 6,
+                      children: [
+                        for (final e in opciones.estados)
+                          _Opcion(
+                            elegida: e == estadoActual,
+                            color: colorDeEstado(e),
+                            alTocar: () => setState(() => _estado = e),
+                            child: PildoraEstado(e, grande: true),
+                          ),
+                      ],
+                    ),
+                  ),
+                  _Fila(
+                    icono: Icons.flag_outlined,
+                    nombre: 'Prioridad',
+                    child: Wrap(
+                      spacing: 6,
+                      runSpacing: 6,
+                      children: [
+                        for (final e in opciones.prioridades)
+                          _Opcion(
+                            elegida: e == prioridadActual,
+                            color: _colorPrioridad(e),
+                            alTocar: () => setState(() => _prioridad = e),
+                            child:
+                                Pildora(texto: e, icono: Icons.flag_rounded, grande: true, color: _colorPrioridad(e)),
+                          ),
+                      ],
+                    ),
+                  ),
+                  _Fila(
+                    icono: Icons.event_outlined,
+                    nombre: 'Fecha',
+                    child: Wrap(
+                      spacing: 6,
+                      runSpacing: 6,
+                      children: [
+                        InputChip(
+                          avatar: const Icon(Icons.calendar_today_rounded, size: 16),
+                          label: Text(_fecha == null ? 'Elegir fecha' : fechaAmigable(_fecha!)),
+                          onPressed: _elegirFecha,
+                          onDeleted: _fecha == null ? null : () => setState(() => _fecha = null),
+                        ),
+                        InputChip(
+                          avatar: const Icon(Icons.schedule_rounded, size: 16),
+                          label: Text(_hora == null ? 'Hora' : horaTexto(_hora!.hour, _hora!.minute)),
+                          onPressed: _elegirHora,
+                          onDeleted: _hora == null ? null : () => setState(() => _hora = null),
+                        ),
+                      ],
+                    ),
+                  ),
+                  _Fila(
+                    icono: Icons.place_outlined,
+                    nombre: 'Locales',
+                    child: SelectorLocales(
+                      // El panel solo guarda los locales de la pestaña a la que va el pendiente.
+                      opciones:
+                          notifier.panel?.configuracion.hojas[personal.hojaPara(_responsables.toList())]?.locales ??
+                              opciones.locales,
+                      elegidos: _locales,
+                      alCambiar: (v) => setState(() => _locales = v),
+                    ),
+                  ),
+                  if (_etiquetas.isNotEmpty)
+                    _Fila(
+                      icono: Icons.sell_outlined,
+                      nombre: 'Etiquetas',
+                      child: Wrap(
+                        spacing: 6,
+                        runSpacing: 6,
+                        children: [for (final e in _etiquetas) Pildora(texto: '#$e', color: colorDeEtiqueta(e))],
+                      ),
+                    ),
+                  const SizedBox(height: 12),
+                  const Divider(),
+                  const SizedBox(height: 16),
+                  TituloSeccion('Checklist',
+                      icono: Icons.checklist_rounded, cantidad: _pasos.isEmpty ? null : _pasos.length),
+                  const SizedBox(height: 4),
+                  EditorChecklist(
+                    pasos: [for (final t in _pasos) ChecklistItem(texto: t, hecho: false)],
+                    alCambiar: (v) => setState(() => _pasos = [for (final x in v) x.texto]),
+                  ),
+                  const SizedBox(height: 12),
+                  const Divider(),
+                  const SizedBox(height: 16),
+                  const TituloSeccion('Notas', icono: Icons.notes_rounded),
+                  const SizedBox(height: 8),
+                  TextFormField(
+                    controller: _notas,
+                    maxLength: 500,
+                    minLines: 3,
+                    maxLines: 8,
+                    decoration: const InputDecoration(hintText: 'Agrega detalles, enlaces o @menciones…'),
+                  ),
+                  const SizedBox(height: 16),
+                  _seccionPlantillas(context),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// Fila de propiedad del formulario: el nombre a la izquierda (o arriba en pantallas angostas).
+class _Fila extends StatelessWidget {
+  const _Fila({required this.icono, required this.nombre, required this.child});
+
+  final IconData icono;
+  final String nombre;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final esquema = Theme.of(context).colorScheme;
+    final etiqueta = Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Icon(icono, size: 17, color: esquema.onSurfaceVariant),
+        const SizedBox(width: 10),
+        Text(nombre, style: TextStyle(color: esquema.onSurfaceVariant)),
+      ],
+    );
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 8),
+      child: LayoutBuilder(
+        builder: (context, caja) => caja.maxWidth >= 480
+            ? Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Padding(padding: const EdgeInsets.only(top: 6), child: SizedBox(width: 150, child: etiqueta)),
+                  Expanded(child: child),
+                ],
+              )
+            : Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [etiqueta, const SizedBox(height: 8), child],
+              ),
+      ),
+    );
+  }
+}
+
+/// Opción elegible: borde de color cuando está marcada, atenuada si no.
+class _Opcion extends StatelessWidget {
+  const _Opcion({required this.elegida, required this.color, required this.alTocar, required this.child});
+
+  final bool elegida;
+  final Color color;
+  final VoidCallback alTocar;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => InkWell(
+        borderRadius: BorderRadius.circular(9),
+        onTap: alTocar,
+        child: AnimatedContainer(
+          duration: Medidas.duracion,
+          padding: const EdgeInsets.all(2),
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(9),
+            border: Border.all(color: elegida ? color : Colors.transparent, width: 2),
+          ),
+          child: AnimatedOpacity(duration: Medidas.duracion, opacity: elegida ? 1 : 0.55, child: child),
+        ),
+      );
 }

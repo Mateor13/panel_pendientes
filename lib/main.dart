@@ -10,6 +10,8 @@ import 'data/repositories/ajustes_repository_impl.dart';
 import 'data/repositories/fuente_enlaces_impl.dart';
 import 'data/repositories/panel_repository_impl.dart';
 import 'data/repositories/preferencias_locales.dart';
+import 'data/repositories/reconocimiento_voz_impl.dart';
+import 'domain/repositories/reconocimiento_voz.dart';
 import 'domain/usecases/actualizar_pendiente.dart';
 import 'domain/usecases/agregar_pendiente.dart';
 import 'domain/usecases/agregar_persona.dart';
@@ -36,6 +38,7 @@ Future<void> main() async {
   runApp(
     MultiProvider(
       providers: [
+        Provider<ReconocimientoVoz>(create: (_) => ReconocimientoVozImpl()),
         ChangeNotifierProvider(create: (_) => AjustesNotifier(ajustesRepo)..cargar()),
         ChangeNotifierProvider(create: (_) => AccionesExternasNotifier(FuenteEnlacesImpl())..iniciar()),
         ChangeNotifierProvider(

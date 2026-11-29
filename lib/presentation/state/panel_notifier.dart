@@ -3,6 +3,7 @@ import 'package:flutter/foundation.dart';
 import '../../core/errors/app_exception.dart';
 import '../../domain/entities/filtro_pendientes.dart';
 import '../../domain/entities/cambios_pendiente.dart';
+import '../../domain/entities/checklist_item.dart';
 import '../../domain/entities/filtro_pendientes.dart';
 import '../../domain/entities/nuevo_pendiente.dart';
 import '../../domain/entities/panel.dart';
@@ -18,6 +19,7 @@ import '../../domain/usecases/agrupar_pendientes.dart';
 import '../../domain/usecases/agregar_pendiente.dart';
 import '../../domain/usecases/agregar_persona.dart';
 import '../../domain/usecases/alternar_paso.dart';
+import '../../domain/usecases/calcular_metricas.dart';
 import '../../domain/usecases/calcular_resumen_hoy.dart';
 import '../../domain/usecases/cambiar_estado.dart';
 import '../../domain/usecases/comentar_pendiente.dart';
@@ -69,6 +71,7 @@ class PanelNotifier extends ChangeNotifier {
   Panel? _panel;
   bool _cargando = false;
   String? _error;
+
   /// null = ver a todos; si no, el nombre de la persona.
   String? _filtro;
 
@@ -116,7 +119,7 @@ class PanelNotifier extends ChangeNotifier {
 
   /// Valores que existen en el panel, para llenar las opciones de los filtros.
   List<String> get localesDisponibles =>
-      {for (final p in _panel?.pendientes ?? const <Pendiente>[]) if (p.local.isNotEmpty) p.local}.toList()..sort();
+      {for (final p in _panel?.pendientes ?? const <Pendiente>[]) ...p.locales}.toList()..sort();
   List<String> get etiquetasDisponibles =>
       {for (final p in _panel?.pendientes ?? const <Pendiente>[]) ...p.etiquetas}.toList()..sort();
 
@@ -126,8 +129,11 @@ class PanelNotifier extends ChangeNotifier {
   }
 
   /// Lo de hoy para la persona elegida; la carga del equipo cuenta a todos.
-  ResumenHoy get resumenHoy =>
-      calcularResumenHoy(visibles, _panel?.pendientes ?? const [], DateTime.now(), personal);
+  /// Métricas del panel sobre lo visible (respeta el filtro de persona).
+  Metricas get metricas =>
+      calcularMetricas(visibles, DateTime.now(), estados: _panel?.configuracion.opciones.estados ?? const []);
+
+  ResumenHoy get resumenHoy => calcularResumenHoy(visibles, _panel?.pendientes ?? const [], DateTime.now(), personal);
 
   Future<void> cargarPreferencias() async {
     _plantillas = await _plantillasRepo.leer();
@@ -223,7 +229,7 @@ class PanelNotifier extends ChangeNotifier {
     notifyListeners();
   }
 
-  Future<Persona> _actor() async => (await _ajustes.leer())?.yo ?? Persona.mateo;
+  Future<Persona> _actor() async => (await _ajustes.leerYo()) ?? Persona.mateo;
 
   Future<void> cargar() async {
     _cargando = true;
@@ -273,6 +279,20 @@ class PanelNotifier extends ChangeNotifier {
         i == indice ? p.checklist[i].copyWith(hecho: !p.checklist[i].hecho) : p.checklist[i],
     ];
     await _optimista(p.tarea, (x) => x.copyWith(checklist: nueva), () => _alternarPaso(p, indice, actor));
+  }
+
+  /// Cambia los locales (uno o varios) de un pendiente.
+  Future<void> cambiarLocales(Pendiente p, List<String> locales) async {
+    final actor = await _actor();
+    await _optimista(p.tarea, (x) => x.copyWith(local: unirLocales(locales)),
+        () => _actualizar(p.tarea, CambiosPendiente(locales: locales), actor));
+  }
+
+  /// Reemplaza la checklist completa (agregar, quitar o renombrar pasos).
+  Future<void> cambiarChecklist(Pendiente p, List<ChecklistItem> pasos) async {
+    final actor = await _actor();
+    await _optimista(p.tarea, (x) => x.copyWith(checklist: pasos),
+        () => _actualizar(p.tarea, CambiosPendiente(checklist: pasos), actor));
   }
 
   Future<void> comentar(Pendiente p, String texto) async {

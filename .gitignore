@@ -10,3 +10,28 @@ pubspec.lock
 android/local.properties
 ios/Pods/
 *.whl
+
+# ---- Información sensible: nunca se sube ----
+# URL y token del panel (se usa .env.example como plantilla)
+.env
+.env.*
+!.env.example
+# Firmas y credenciales de Android / iOS / Firebase
+*.jks
+*.keystore
+key.properties
+android/key.properties
+google-services.json
+GoogleService-Info.plist
+*.p12
+*.p8
+*.pem
+*.mobileprovision
+# Proyecto de Apps Script enlazado con clasp (trae el ID del script)
+.clasp.json
+.clasprc.json
+
+# ---- Herramientas locales del editor / asistentes ----
+.claude/
+.agents/
+skills-lock.json

@@ -1,0 +1,3 @@
+# El hook de git debe tener finales de línea Unix para ejecutarse en Windows (Git Bash)
+.githooks/* text eol=lf
+*.sh text eol=lf

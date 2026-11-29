@@ -14,9 +14,9 @@ class PanelApiClient {
   final AjustesRepository _ajustes;
 
   Future<dynamic> llamar(String accion, [Map<String, dynamic> datos = const {}]) async {
-    final conexion = await _ajustes.leer();
+    final conexion = _ajustes.leerConexion();
     if (conexion == null) {
-      throw const AppException('Falta configurar la URL y el token en Ajustes.');
+      throw const AppException('Falta configurar PANEL_URL y PANEL_TOKEN en el archivo .env.');
     }
     http.Response resp;
     try {
@@ -26,9 +26,7 @@ class PanelApiClient {
         body: jsonEncode({'token': conexion.token, 'accion': accion, 'datos': datos}),
       );
       var saltos = 0;
-      while (const [301, 302, 303, 307].contains(resp.statusCode) &&
-          resp.headers['location'] != null &&
-          saltos++ < 5) {
+      while (const [301, 302, 303, 307].contains(resp.statusCode) && resp.headers['location'] != null && saltos++ < 5) {
         resp = await _http.get(Uri.parse(resp.headers['location']!));
       }
     } on FormatException {

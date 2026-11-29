@@ -22,6 +22,14 @@ const _consultaHttps = '''        <intent>
         </intent>
 ''';
 
+const _consultaVoz = '''        <intent>
+            <action android:name="android.speech.RecognitionService"/>
+        </intent>
+''';
+
+/// Internet para hablar con el panel (Flutter solo lo pone en debug) y micrófono para agendar por voz.
+const _permisos = ['android.permission.INTERNET', 'android.permission.RECORD_AUDIO'];
+
 /// Lee el applicationId de build.gradle o build.gradle.kts.
 String? leerApplicationId(String gradle) {
   final m = RegExp(r'''applicationId\s*=?\s*["\']([^"\']+)["\']''').firstMatch(gradle);
@@ -29,7 +37,8 @@ String? leerApplicationId(String gradle) {
 }
 
 /// Agrega al manifiesto el enlace `panelpendientes://`, la referencia a los atajos, las consultas de
-/// `url_launcher` y el nombre visible "Pendientes". No repite lo que ya está.
+/// `url_launcher` y del reconocimiento de voz, los permisos de internet y micrófono y el nombre
+/// visible "Pendientes". No repite lo que ya está.
 String parcharManifiesto(String xml) {
   var salida = xml;
   if (!salida.contains('android:scheme="$_esquema"')) {
@@ -47,6 +56,16 @@ String parcharManifiesto(String xml) {
       final i = salida.indexOf('<application');
       if (i < 0) throw const FormatException('No encontré <application> en AndroidManifest.xml.');
       salida = '${salida.substring(0, i)}<queries>\n${_consultaHttps}    </queries>\n    ${salida.substring(i)}';
+    }
+  }
+  if (!salida.contains('android.speech.RecognitionService')) {
+    final fin = salida.indexOf('<queries>') + '<queries>'.length;
+    salida = '${salida.substring(0, fin)}\n$_consultaVoz${salida.substring(fin)}';
+  }
+  for (final permiso in _permisos) {
+    if (!salida.contains('android:name="$permiso"')) {
+      final i = salida.indexOf('<application');
+      salida = '${salida.substring(0, i)}<uses-permission android:name="$permiso"/>\n    ${salida.substring(i)}';
     }
   }
   final app = salida.indexOf('<application');

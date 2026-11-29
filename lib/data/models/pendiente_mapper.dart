@@ -8,8 +8,7 @@ import '../../domain/entities/persona.dart';
 import '../../domain/entities/personal.dart';
 import '../../domain/entities/pendiente.dart';
 
-List<String> _textos(Object? valor) =>
-    (valor is List) ? valor.map((e) => e.toString()).toList() : const [];
+List<String> _textos(Object? valor) => (valor is List) ? valor.map((e) => e.toString()).toList() : const [];
 
 /// Convierte el JSON que devuelve la acción "leer" en entidades de dominio.
 class PendienteMapper {

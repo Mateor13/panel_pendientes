@@ -6,17 +6,38 @@ publicado en Google Apps Script (`doPost` con token).
 
 ## Puesta en marcha
 
+La URL `/exec` del panel y el token de la API no se escriben en la app: van en un archivo `.env`
+(no se sube a git) y se incorporan al compilar.
+
 ```bash
-flutter create . --project-name panel_pendientes --org com.novoeventos   # genera android/ ios/ (una vez)
+cp .env.example .env        # y rellena PANEL_URL y PANEL_TOKEN
 flutter pub get
 flutter test
-flutter run
+flutter run --dart-define-from-file=.env              # o -d chrome para la web
+flutter build apk --dart-define-from-file=.env        # al compilar para publicar
 ```
 
-Al abrir la app, entra a **Ajustes** y escribe:
-- la URL `/exec` del panel (Implementar → Aplicación web),
-- el token (`crearTokenApi()` en Apps Script),
-- quién eres (Mateo o Joss). Se guardan en el almacén seguro del dispositivo.
+- `PANEL_URL`: Apps Script → Implementar → Administrar implementaciones → URL de la Aplicación web (termina en `/exec`).
+- `PANEL_TOKEN`: en Apps Script, ejecuta `crearTokenApi()` y cópialo del registro de ejecución.
+- En VS Code, las configuraciones de `.vscode/launch.json` ya pasan el `.env`.
+
+Al abrir la app aparece **¿Quién eres?** con el personal registrado en el panel: se toca el nombre y se entra
+(no hay contraseña). Se recuerda en el dispositivo; para cambiar, toca tu nombre en el menú lateral o usa
+**Ajustes → Cambiar**.
+
+> El `.env` mantiene la URL y el token fuera del código y del repositorio, pero quedan dentro de la app compilada
+> (en la web, dentro del JavaScript que descarga el navegador). Quien tenga la app podría extraerlos: compártela
+> solo con el equipo y, si el token se filtra, genera otro con `crearTokenApi()`.
+
+### Protección contra subir información sensible
+
+El repositorio es público. `.gitignore` excluye `.env`, llaves y credenciales, y el hook `.githooks/pre-commit`
+detiene el commit si se prepara un archivo sensible o un texto que parece secreto (token, URL `/exec`, ID de hoja, llaves).
+Actívalo una vez en cada clon:
+
+```bash
+git config core.hooksPath .githooks
+```
 
 Android: `flutter_secure_storage` necesita `minSdkVersion 23` en `android/app/build.gradle`.
 
@@ -48,6 +69,30 @@ Requiere el `Code.gs` nuevo (la API manda `ultimoCambio` y `bloqueo`). El script
 
 No incluido: notificaciones push en el teléfono, foto desde la cámara y widget de pantalla de inicio (necesitan
 configuración nativa de Android/iOS). Los recordatorios por correo los manda el panel (Ajustes del panel web).
+
+## Calendario: mover entre días
+
+Arrastra un pendiente a otro día para cambiar su fecha (se conserva la hora). En escritorio se arrastran los
+eventos del mes o los de la agenda; en el teléfono, mantén pulsado un pendiente de la agenda y suéltalo en el día.
+El aviso que aparece permite **Deshacer**.
+
+## Agendar por voz
+
+El botón del micrófono (sobre «Nuevo» en el teléfono, junto a «Nuevo pendiente» en escritorio y en la agenda del
+calendario) escucha una frase y la interpreta, por ejemplo:
+
+- «Llamar al DJ mañana a las 5 de la tarde para Joss»
+- «Recuérdame pagar las flores el viernes a las 10, es urgente»
+- «Reunión con proveedores el 3 de diciembre a las 9 y media de la mañana»
+
+Entiende hoy, mañana, pasado mañana, días de la semana, «el 15», «3 de diciembre», «25/12», «en 3 días»,
+horas («a las 5 y media», «17:30», «al mediodía»), «para» + personas del personal y «urgente».
+Después abre el formulario ya relleno para revisarlo. Sin fecha, una hora se entiende para hoy (o mañana si ya pasó);
+de 1 a 7 sin «de la mañana» se entiende por la tarde.
+
+- **Web:** funciona en Chrome y Edge (Firefox no tiene reconocimiento de voz: se puede escribir la frase).
+- **Android:** `dart run tool/configurar_android.dart` agrega el permiso de micrófono (y el de internet).
+- **iOS:** agrega `NSMicrophoneUsageDescription` y `NSSpeechRecognitionUsageDescription` en `ios/Runner/Info.plist`.
 
 ## Asistente de Google y atajos (Android)
 

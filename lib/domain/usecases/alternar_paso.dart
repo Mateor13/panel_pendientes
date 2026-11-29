@@ -17,9 +17,7 @@ class AlternarPaso {
     }
     final nueva = [
       for (var i = 0; i < pendiente.checklist.length; i++)
-        i == indice
-            ? pendiente.checklist[i].copyWith(hecho: !pendiente.checklist[i].hecho)
-            : pendiente.checklist[i],
+        i == indice ? pendiente.checklist[i].copyWith(hecho: !pendiente.checklist[i].hecho) : pendiente.checklist[i],
     ];
     await _escritura.actualizar(pendiente.tarea, CambiosPendiente(checklist: nueva), actor);
     return nueva;
