@@ -29,6 +29,29 @@ Al abrir la app aparece **¿Quién eres?** con el personal registrado en el pane
 > (en la web, dentro del JavaScript que descarga el navegador). Quien tenga la app podría extraerlos: compártela
 > solo con el equipo y, si el token se filtra, genera otro con `crearTokenApi()`.
 
+## Publicación: web en Vercel y APK
+
+- **Web:** https://panel-pendientes-rust.vercel.app (proyecto `panel-pendientes` en Vercel).
+- **Intermediario** (`vercel/api/panel.js`): la web y la APK no llevan la URL `/exec` ni el token. Hablan con
+  `/api/panel`, que comprueba la **clave de equipo** y reenvía al panel con el token. URL, token y clave viven en las
+  variables de entorno de Vercel (`PANEL_URL`, `PANEL_TOKEN`, `CLAVE_EQUIPO`, marcadas como sensibles).
+- La app pide la clave de equipo una vez por dispositivo (la misma para todos; no es un login). Está en tu `.env`.
+  Para cambiarla: edítala en `.env` y en Vercel (`vercel env add CLAVE_EQUIPO production --sensitive --force`);
+  en la app, **Ajustes → Cambiar clave**.
+
+```bash
+bash tool/publicar.sh        # valida, despliega la web y genera build/Pendientes-<versión>.apk
+bash tool/publicar.sh web    # solo la web
+bash tool/publicar.sh apk    # solo la APK
+```
+
+El script se detiene si fallan el análisis o las pruebas, o si encuentra el token, la clave o la URL del panel
+dentro de lo que va a publicar.
+
+**Firma de la APK:** `android/key.properties` y `android/pendientes-firma.jks` (fuera de git). Guarda una copia de
+los dos en un lugar seguro: sin ellos, una APK nueva no se instala encima de la anterior (habría que desinstalar).
+Antes de cada versión nueva sube `version:` en `pubspec.yaml` (p. ej. `1.0.1+2`).
+
 ### Protección contra subir información sensible
 
 El repositorio es público. `.gitignore` excluye `.env`, llaves y credenciales, y el hook `.githooks/pre-commit`

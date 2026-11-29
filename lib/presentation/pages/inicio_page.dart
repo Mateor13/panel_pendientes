@@ -92,7 +92,13 @@ class _InicioPageState extends State<InicioPage> {
                     if (!cargado && estado.cargando)
                       const Padding(padding: EdgeInsets.all(24), child: CircularProgressIndicator())
                     else if (!cargado)
-                      _Error(mensaje: estado.error ?? 'No se pudo cargar el panel.', alReintentar: estado.cargar)
+                      _Error(
+                        mensaje: estado.error ?? 'No se pudo cargar el panel.',
+                        alReintentar: estado.cargar,
+                        alCambiarClave: context.read<AjustesNotifier>().usaIntermediario
+                            ? () => context.read<AjustesNotifier>().olvidarClave()
+                            : null,
+                      )
                     else
                       Wrap(
                         spacing: 14,
@@ -192,10 +198,11 @@ class _TarjetaPersonaState extends State<_TarjetaPersona> {
 }
 
 class _Error extends StatelessWidget {
-  const _Error({required this.mensaje, required this.alReintentar});
+  const _Error({required this.mensaje, required this.alReintentar, this.alCambiarClave});
 
   final String mensaje;
   final VoidCallback alReintentar;
+  final VoidCallback? alCambiarClave;
 
   @override
   Widget build(BuildContext context) => Card(
@@ -212,10 +219,111 @@ class _Error extends StatelessWidget {
                 icon: const Icon(Icons.refresh_rounded),
                 label: const Text('Reintentar'),
               ),
+              if (alCambiarClave != null) ...[
+                const SizedBox(height: 8),
+                TextButton.icon(
+                  onPressed: alCambiarClave,
+                  icon: const Icon(Icons.key_rounded),
+                  label: const Text('Escribir otra clave de equipo'),
+                ),
+              ],
             ],
           ),
         ),
       );
+}
+
+/// Clave de equipo: se pide una vez por dispositivo cuando la app usa el intermediario de Vercel.
+/// No es un login por persona: es la misma clave para todo el equipo.
+class ClavePage extends StatefulWidget {
+  const ClavePage({super.key});
+
+  @override
+  State<ClavePage> createState() => _ClavePageState();
+}
+
+class _ClavePageState extends State<ClavePage> {
+  final _clave = TextEditingController();
+  bool _ver = false;
+
+  @override
+  void dispose() {
+    _clave.dispose();
+    super.dispose();
+  }
+
+  Future<void> _entrar() async {
+    final c = _clave.text.trim();
+    if (c.isEmpty) return;
+    final panel = context.read<PanelNotifier>();
+    await context.read<AjustesNotifier>().guardarClave(c);
+    // La pantalla siguiente lee el panel; si ya había datos (clave cambiada), se vuelven a pedir.
+    if (panel.panel != null) panel.cargar();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final esquema = Theme.of(context).colorScheme;
+    return Scaffold(
+      body: SafeArea(
+        child: Center(
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.all(24),
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 420),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Center(
+                    child: Container(
+                      width: 72,
+                      height: 72,
+                      decoration: BoxDecoration(gradient: degradadoMarca, borderRadius: BorderRadius.circular(22)),
+                      child: const Icon(Icons.lock_rounded, color: Colors.white, size: 36),
+                    ),
+                  ),
+                  const SizedBox(height: 20),
+                  Text('Clave de equipo',
+                      textAlign: TextAlign.center, style: Theme.of(context).textTheme.headlineMedium),
+                  const SizedBox(height: 8),
+                  Text(
+                    'Escríbela una sola vez en este dispositivo. Pídesela a quien administra el panel.',
+                    textAlign: TextAlign.center,
+                    style: TextStyle(color: esquema.onSurfaceVariant),
+                  ),
+                  const SizedBox(height: 24),
+                  TextField(
+                    controller: _clave,
+                    obscureText: !_ver,
+                    autofocus: true,
+                    autocorrect: false,
+                    enableSuggestions: false,
+                    textInputAction: TextInputAction.go,
+                    onSubmitted: (_) => _entrar(),
+                    decoration: InputDecoration(
+                      labelText: 'Clave de equipo',
+                      prefixIcon: const Icon(Icons.key_rounded),
+                      suffixIcon: IconButton(
+                        tooltip: _ver ? 'Ocultar' : 'Mostrar',
+                        icon: Icon(_ver ? Icons.visibility_off_outlined : Icons.visibility_outlined),
+                        onPressed: () => setState(() => _ver = !_ver),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 16),
+                  FilledButton.icon(
+                    onPressed: _entrar,
+                    icon: const Icon(Icons.login_rounded),
+                    label: const Text('Entrar'),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
 }
 
 /// Se muestra si la app se compiló sin PANEL_URL o PANEL_TOKEN.

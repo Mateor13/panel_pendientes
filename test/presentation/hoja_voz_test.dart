@@ -78,6 +78,14 @@ class _Falso
   @override
   Conexion? leerConexion() => const Conexion(url: 'https://x/exec', token: 't');
   @override
+  bool get usaIntermediario => false;
+  @override
+  Future<String?> leerClave() async => null;
+  @override
+  Future<void> guardarClave(String clave) async {}
+  @override
+  Future<void> olvidarClave() async {}
+  @override
   Future<Persona?> leerYo() async => Persona.mateo;
   @override
   Future<void> guardarYo(Persona yo) async {}

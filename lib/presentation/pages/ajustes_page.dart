@@ -102,12 +102,23 @@ class _AjustesPageState extends State<AjustesPage> {
               const SizedBox(width: 10),
               Expanded(
                 child: Text(
-                  ajustes.servidor.isEmpty
-                      ? 'Conexión configurada en el archivo .env'
-                      : 'Conectado a ${ajustes.servidor} (configurado en el archivo .env)',
+                  ajustes.usaIntermediario
+                      ? 'Conexión a través del servidor seguro (${ajustes.servidor}). '
+                          'El token del panel no está en este dispositivo.'
+                      : (ajustes.servidor.isEmpty
+                          ? 'Conexión configurada en el archivo .env'
+                          : 'Conectado a ${ajustes.servidor} (configurado en el archivo .env)'),
                   style: TextStyle(color: esquema.onSurfaceVariant, fontSize: 13),
                 ),
               ),
+              if (ajustes.usaIntermediario)
+                TextButton(
+                  onPressed: () {
+                    Navigator.of(context).popUntil((r) => r.isFirst);
+                    ajustes.olvidarClave();
+                  },
+                  child: const Text('Cambiar clave'),
+                ),
             ],
           ),
         ),

@@ -32,9 +32,11 @@ class PanelApp extends StatelessWidget {
             ? const Scaffold(body: Center(child: CircularProgressIndicator()))
             : !ajustes.configurado
                 ? const SinConfiguracionPage()
-                : ajustes.yo == null
-                    ? const InicioPage()
-                    : const HomePage(),
+                : ajustes.necesitaClave
+                    ? const ClavePage()
+                    : ajustes.yo == null
+                        ? const InicioPage()
+                        : const HomePage(),
       ),
     );
   }
