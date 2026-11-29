@@ -1,0 +1,41 @@
+#!/bin/sh
+# Evita subir información sensible. Se activa una vez por clon con:
+#   git config core.hooksPath .githooks
+# Revisa los archivos preparados (staged): nombres prohibidos y textos que parecen secretos.
+
+falla=0
+avisar() { echo "✖ $1"; falla=1; }
+
+archivos=$(git diff --cached --name-only --diff-filter=ACMR)
+[ -z "$archivos" ] && exit 0
+
+# 1) Archivos que nunca deben subirse.
+for f in $archivos; do
+  base=$(basename "$f")
+  case "$base" in
+    .env.example) ;;
+    .env|.env.*) avisar "$f: archivo de entorno con la URL y el token del panel" ;;
+    *.jks|*.keystore|key.properties|*.p12|*.p8|*.pem|*.mobileprovision) avisar "$f: llave o firma" ;;
+    google-services.json|GoogleService-Info.plist|.clasp.json|.clasprc.json) avisar "$f: credenciales o ID de proyecto" ;;
+  esac
+  case "$f" in
+    .claude/*|.agents/*) avisar "$f: configuración local del asistente" ;;
+  esac
+done
+
+# 2) Textos que parecen secretos dentro de lo que se va a subir.
+patron='AKfyc[A-Za-z0-9_-]{20,}|script\.google\.com/macros/s/[A-Za-z0-9_-]{25,}|docs\.google\.com/spreadsheets/d/[A-Za-z0-9_-]{20,}|PANEL_TOKEN=[A-Za-z0-9_-]{16,}|ghp_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,}|AIza[0-9A-Za-z_-]{30,}|sk-[A-Za-z0-9]{20,}|-----BEGIN [A-Z ]*PRIVATE KEY-----'
+coincidencias=$(git diff --cached -U0 --diff-filter=ACMR -- . ':(exclude).env.example' ':(exclude).githooks/pre-commit' |
+  grep -E '^\+' | grep -vE '^\+\+\+' | grep -nE "$patron")
+if [ -n "$coincidencias" ]; then
+  avisar "posible secreto en los cambios (token, URL /exec, ID de hoja o llave):"
+  echo "$coincidencias" | cut -c1-160 | sed 's/^/    /'
+fi
+
+if [ "$falla" -ne 0 ]; then
+  echo ""
+  echo "Commit detenido para no subir información sensible."
+  echo "Quita esos archivos con: git restore --staged <archivo>   (y agrégalos a .gitignore)"
+  exit 1
+fi
+exit 0
