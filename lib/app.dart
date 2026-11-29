@@ -2,9 +2,10 @@ import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:provider/provider.dart';
 
-import 'presentation/pages/ajustes_page.dart';
 import 'presentation/pages/home_page.dart';
+import 'presentation/pages/inicio_page.dart';
 import 'presentation/state/ajustes_notifier.dart';
+import 'presentation/theme/tema.dart';
 
 class PanelApp extends StatelessWidget {
   const PanelApp({super.key});
@@ -15,7 +16,9 @@ class PanelApp extends StatelessWidget {
     return MaterialApp(
       title: 'Pendientes',
       debugShowCheckedModeBanner: false,
-      theme: ThemeData(colorSchemeSeed: const Color(0xFF2563EB), useMaterial3: true),
+      theme: temaClaro(),
+      darkTheme: temaOscuro(),
+      themeMode: ThemeMode.system,
       locale: const Locale('es', 'ES'),
       supportedLocales: const [Locale('es', 'ES')],
       localizationsDelegates: const [
@@ -23,9 +26,16 @@ class PanelApp extends StatelessWidget {
         GlobalWidgetsLocalizations.delegate,
         GlobalCupertinoLocalizations.delegate,
       ],
-      home: !ajustes.listo
-          ? const Scaffold(body: Center(child: CircularProgressIndicator()))
-          : (ajustes.conexion == null ? const AjustesPage() : const HomePage()),
+      home: AnimatedSwitcher(
+        duration: const Duration(milliseconds: 350),
+        child: !ajustes.listo
+            ? const Scaffold(body: Center(child: CircularProgressIndicator()))
+            : !ajustes.configurado
+                ? const SinConfiguracionPage()
+                : ajustes.yo == null
+                    ? const InicioPage()
+                    : const HomePage(),
+      ),
     );
   }
 }

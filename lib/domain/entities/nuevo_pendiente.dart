@@ -37,7 +37,7 @@ class NuevoPendiente {
         estado: p.estaCompletada ? estadoInicial : p.estado,
         prioridad: p.prioridad,
         responsables: responsables,
-        locales: p.local.isEmpty ? const [] : p.local.split(',').map((e) => e.trim()).where((e) => e.isNotEmpty).toList(),
+        locales: p.locales,
         fecha: p.fecha,
         hora: p.hora,
         notas: p.notas,

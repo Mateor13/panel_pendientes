@@ -1,5 +1,16 @@
 const List<String> mesesCortos = [
-  'ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'oct', 'nov', 'dic',
+  'ene',
+  'feb',
+  'mar',
+  'abr',
+  'may',
+  'jun',
+  'jul',
+  'ago',
+  'sep',
+  'oct',
+  'nov',
+  'dic',
 ];
 
 /// Convierte "2026-12-02" en fecha local. Devuelve null si está vacío o es inválido.
@@ -24,5 +35,4 @@ bool mismoDia(DateTime a, DateTime b) => a.year == b.year && a.month == b.month 
 
 String fechaCorta(DateTime fecha) => '${fecha.day} ${mesesCortos[fecha.month - 1]}';
 
-String horaTexto(int hora, int minuto) =>
-    '${hora.toString().padLeft(2, '0')}:${minuto.toString().padLeft(2, '0')}';
+String horaTexto(int hora, int minuto) => '${hora.toString().padLeft(2, '0')}:${minuto.toString().padLeft(2, '0')}';

@@ -1,11 +1,14 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
-import '../../domain/entities/conexion.dart';
 import '../../domain/entities/persona.dart';
 import '../state/ajustes_notifier.dart';
 import '../state/panel_notifier.dart';
+import '../theme/tema.dart';
+import '../widgets/comunes.dart';
 
+/// Ajustes: quién está usando la app y el personal del panel.
+/// La URL y el token no se escriben aquí: vienen del archivo .env al compilar.
 class AjustesPage extends StatefulWidget {
   const AjustesPage({super.key});
 
@@ -14,45 +17,23 @@ class AjustesPage extends StatefulWidget {
 }
 
 class _AjustesPageState extends State<AjustesPage> {
-  late final TextEditingController _url;
-  late final TextEditingController _token;
-  Persona _yo = Persona.mateo;
   final _nombreNuevo = TextEditingController();
   final _correoNuevo = TextEditingController();
   String _mensajePersonal = '';
   Persona? _porQuitar;
 
   @override
-  void initState() {
-    super.initState();
-    final c = context.read<AjustesNotifier>().conexion;
-    _url = TextEditingController(text: c?.url ?? '');
-    _token = TextEditingController(text: c?.token ?? '');
-    _yo = c?.yo ?? Persona.mateo;
-  }
-
-  @override
   void dispose() {
-    _url.dispose();
-    _token.dispose();
     _nombreNuevo.dispose();
     _correoNuevo.dispose();
     super.dispose();
   }
 
-  Future<void> _guardar() async {
-    final url = _url.text.trim();
-    final token = _token.text.trim();
-    if (!url.startsWith('https://') || token.isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Escribe la URL (https://…/exec) y el token.')));
-      return;
-    }
+  Future<void> _cambiarPersona() async {
     final ajustes = context.read<AjustesNotifier>();
-    final panel = context.read<PanelNotifier>();
-    await ajustes.guardar(Conexion(url: url, token: token, yo: _yo));
-    await panel.cargar();
-    if (mounted) Navigator.of(context).maybePop();
+    // Se cierra Ajustes y la app vuelve sola a la pantalla de inicio.
+    Navigator.of(context).popUntil((r) => r.isFirst);
+    await ajustes.cambiarPersona();
   }
 
   Future<void> _agregarPersona() async {
@@ -85,62 +66,189 @@ class _AjustesPageState extends State<AjustesPage> {
 
   @override
   Widget build(BuildContext context) {
-    final personas = context.watch<PanelNotifier>().personal.personas;
-    final yoValido = personas.contains(_yo) ? _yo : personas.first;
+    final personal = context.watch<PanelNotifier>().personal;
+    final personas = personal.personas;
+    final ajustes = context.watch<AjustesNotifier>();
+    final yo = ajustes.yo;
+    final esquema = Theme.of(context).colorScheme;
+
+    final sesion = _Tarjeta(
+      icono: Icons.badge_outlined,
+      titulo: 'Estás usando la app como',
+      subtitulo: 'Tus cambios y comentarios quedan a tu nombre.',
+      children: [
+        Row(
+          children: [
+            if (yo != null) AvatarPersona(nombre: yo.nombre, personal: personal, tamano: 44),
+            const SizedBox(width: 14),
+            Expanded(
+              child: Text(yo?.nombre ?? '—', style: Theme.of(context).textTheme.titleLarge),
+            ),
+            OutlinedButton.icon(
+              onPressed: _cambiarPersona,
+              icon: const Icon(Icons.swap_horiz_rounded),
+              label: const Text('Cambiar'),
+            ),
+          ],
+        ),
+        const SizedBox(height: 16),
+        Container(
+          padding: const EdgeInsets.all(12),
+          decoration:
+              BoxDecoration(color: esquema.surfaceContainer, borderRadius: BorderRadius.circular(Medidas.radio)),
+          child: Row(
+            children: [
+              Icon(Icons.lock_outline_rounded, size: 18, color: esquema.onSurfaceVariant),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Text(
+                  ajustes.servidor.isEmpty
+                      ? 'Conexión configurada en el archivo .env'
+                      : 'Conectado a ${ajustes.servidor} (configurado en el archivo .env)',
+                  style: TextStyle(color: esquema.onSurfaceVariant, fontSize: 13),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ],
+    );
+
+    final equipo = _Tarjeta(
+      icono: Icons.groups_2_outlined,
+      titulo: 'Personal',
+      subtitulo: 'Cada persona nueva tiene su propia pestaña en la hoja y su color en el calendario.',
+      children: [
+        for (final p in personas)
+          ListTile(
+            contentPadding: EdgeInsets.zero,
+            leading: AvatarPersona(nombre: p.nombre, personal: personal, tamano: 34),
+            title: Text(p.nombre, style: const TextStyle(fontWeight: FontWeight.w600)),
+            subtitle: Text(p == yo ? 'Tú' : (p.esBase ? 'Fijo' : '')),
+            trailing: p.esBase || p == yo
+                ? null
+                : AnimatedSwitcher(
+                    duration: Medidas.duracion,
+                    child: _porQuitar == p
+                        ? FilledButton.tonal(
+                            key: const ValueKey('seguro'),
+                            style: FilledButton.styleFrom(
+                              backgroundColor: esquema.errorContainer,
+                              foregroundColor: esquema.onErrorContainer,
+                              minimumSize: const Size(0, 36),
+                            ),
+                            onPressed: () => _quitarPersona(p),
+                            child: const Text('¿Seguro?'),
+                          )
+                        : TextButton(
+                            key: const ValueKey('quitar'),
+                            onPressed: () => _quitarPersona(p),
+                            child: const Text('Quitar'),
+                          ),
+                  ),
+          ),
+        const Divider(height: 24),
+        TextField(
+          controller: _nombreNuevo,
+          maxLength: 20,
+          decoration: const InputDecoration(
+            labelText: 'Nombre de la persona nueva',
+            prefixIcon: Icon(Icons.person_add_alt_1_outlined),
+            counterText: '',
+          ),
+        ),
+        const SizedBox(height: 12),
+        TextField(
+          controller: _correoNuevo,
+          keyboardType: TextInputType.emailAddress,
+          decoration: const InputDecoration(
+            labelText: 'Correo para sus avisos (opcional)',
+            prefixIcon: Icon(Icons.alternate_email_rounded),
+          ),
+        ),
+        const SizedBox(height: 12),
+        OutlinedButton.icon(
+          onPressed: _agregarPersona,
+          icon: const Icon(Icons.add_rounded),
+          label: const Text('Agregar persona'),
+        ),
+        AnimatedSize(
+          duration: Medidas.duracion,
+          child: _mensajePersonal.isEmpty
+              ? const SizedBox(width: double.infinity)
+              : Padding(
+                  padding: const EdgeInsets.only(top: 12),
+                  child: Text(_mensajePersonal, style: TextStyle(color: esquema.onSurfaceVariant)),
+                ),
+        ),
+      ],
+    );
+
     return Scaffold(
       appBar: AppBar(title: const Text('Ajustes')),
-      body: ListView(
-        padding: const EdgeInsets.all(16),
-        children: [
-          TextField(
-            controller: _url,
-            keyboardType: TextInputType.url,
-            decoration: const InputDecoration(labelText: 'URL del panel (termina en /exec)', border: OutlineInputBorder()),
-          ),
-          const SizedBox(height: 12),
-          TextField(
-            controller: _token,
-            obscureText: true,
-            decoration: const InputDecoration(labelText: 'Token de la API', border: OutlineInputBorder()),
-          ),
-          const SizedBox(height: 16),
-          SegmentedButton<Persona>(
-            segments: [for (final p in personas) ButtonSegment(value: p, label: Text(p.nombre))],
-            selected: {yoValido},
-            onSelectionChanged: (s) => setState(() => _yo = s.first),
-          ),
-          const SizedBox(height: 16),
-          FilledButton(onPressed: _guardar, child: const Text('Guardar y conectar')),
-          const Divider(height: 32),
-          Text('Personal', style: Theme.of(context).textTheme.titleMedium),
-          const SizedBox(height: 4),
-          const Text('Cada persona nueva tiene su propia pestaña en la hoja y su carril en el calendario.'),
-          for (final p in personas)
-            ListTile(
-              contentPadding: EdgeInsets.zero,
-              title: Text(p.nombre),
-              trailing: p.esBase
-                  ? null
-                  : TextButton(
-                      onPressed: () => _quitarPersona(p),
-                      child: Text(_porQuitar == p ? '¿Seguro?' : 'Quitar'),
-                    ),
+      body: SafeArea(
+        child: ListView(
+          padding: const EdgeInsets.fromLTRB(16, 8, 16, 32),
+          children: [
+            Centrado(
+              ancho: 640,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Aparecer(child: sesion),
+                  const SizedBox(height: 16),
+                  Aparecer(retraso: 1, child: equipo),
+                ],
+              ),
             ),
-          const SizedBox(height: 8),
-          TextField(
-            controller: _nombreNuevo,
-            maxLength: 20,
-            decoration: const InputDecoration(labelText: 'Nombre de la persona nueva', border: OutlineInputBorder()),
-          ),
-          TextField(
-            controller: _correoNuevo,
-            keyboardType: TextInputType.emailAddress,
-            decoration: const InputDecoration(labelText: 'Correo para sus avisos (opcional)', border: OutlineInputBorder()),
-          ),
-          const SizedBox(height: 8),
-          OutlinedButton(onPressed: _agregarPersona, child: const Text('Agregar persona')),
-          if (_mensajePersonal.isNotEmpty) Padding(padding: const EdgeInsets.only(top: 8), child: Text(_mensajePersonal)),
-        ],
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _Tarjeta extends StatelessWidget {
+  const _Tarjeta({required this.icono, required this.titulo, required this.subtitulo, required this.children});
+
+  final IconData icono;
+  final String titulo;
+  final String subtitulo;
+  final List<Widget> children;
+
+  @override
+  Widget build(BuildContext context) {
+    final esquema = Theme.of(context).colorScheme;
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(20),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Row(
+              children: [
+                Container(
+                  padding: const EdgeInsets.all(8),
+                  decoration: BoxDecoration(color: esquema.primaryContainer, borderRadius: BorderRadius.circular(10)),
+                  child: Icon(icono, color: esquema.primary, size: 20),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(titulo, style: Theme.of(context).textTheme.titleMedium),
+                      Text(subtitulo,
+                          style: Theme.of(context).textTheme.bodySmall?.copyWith(color: esquema.onSurfaceVariant)),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 20),
+            ...children,
+          ],
+        ),
       ),
     );
   }

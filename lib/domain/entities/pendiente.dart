@@ -2,6 +2,12 @@ import 'bloqueo.dart';
 import 'checklist_item.dart';
 import 'comentario.dart';
 
+/// «IDV, AQUA» → ['IDV', 'AQUA'].
+List<String> separarLocales(String local) => local.split(',').map((e) => e.trim()).where((e) => e.isNotEmpty).toList();
+
+/// ['IDV', 'AQUA'] → «IDV, AQUA» (como se guarda en la hoja).
+String unirLocales(List<String> locales) => locales.join(', ');
+
 class Pendiente {
   const Pendiente({
     required this.tarea,
@@ -49,14 +55,16 @@ class Pendiente {
   final DateTime? ultimoCambio;
   final Bloqueo? bloqueo;
 
+  /// Locales por separado: en la hoja varios van en la misma celda separados por comas («IDV, AQUA»).
+  List<String> get locales => separarLocales(local);
+
   bool get estaCompletada => estado.toLowerCase() == 'completada';
   bool get estaAbierta => estado.isNotEmpty && !estaCompletada;
 
   bool get esCompartida => grupo == 'Compartidas';
 
   /// Una persona ve sus pendientes y las compartidas donde participa.
-  bool perteneceA(String persona) =>
-      grupo == persona || (esCompartida && involucradas.contains(persona));
+  bool perteneceA(String persona) => grupo == persona || (esCompartida && involucradas.contains(persona));
 
   static const diasParaEstancada = 7;
 
@@ -87,6 +95,7 @@ class Pendiente {
     String? estado,
     DateTime? fecha,
     String? hora,
+    String? local,
     List<ChecklistItem>? checklist,
     List<Comentario>? comentarios,
   }) =>
@@ -95,7 +104,7 @@ class Pendiente {
         estado: estado ?? this.estado,
         responsables: responsables,
         prioridad: prioridad,
-        local: local,
+        local: local ?? this.local,
         fecha: fecha ?? this.fecha,
         hora: hora ?? this.hora,
         horaFin: horaFin,

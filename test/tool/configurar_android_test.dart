@@ -61,6 +61,13 @@ void main() {
       expect(parcharManifiesto(parchado), parchado);
     });
 
+    test('pide internet y micrófono, y consulta el reconocimiento de voz (una sola vez)', () {
+      expect(parchado, contains('android:name="android.permission.INTERNET"'));
+      expect(parchado, contains('android:name="android.permission.RECORD_AUDIO"'));
+      expect('android.speech.RecognitionService'.allMatches(parchado).length, 1);
+      expect(parchado.indexOf('RECORD_AUDIO'), lessThan(parchado.indexOf('<application')));
+    });
+
     test('sin <queries> lo crea', () {
       final sin = _manifiestoDeFlutter.replaceAll(RegExp(r'<queries>[\s\S]*</queries>\n'), '');
       final p = parcharManifiesto(sin);

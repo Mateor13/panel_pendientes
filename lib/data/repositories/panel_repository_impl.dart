@@ -71,6 +71,7 @@ class PanelRepositoryImpl implements PanelRepository, PendientesEscritura, Perso
     if (cambios.hora != null) c['hora'] = cambios.hora;
     if (cambios.prioridad != null) c['prioridad'] = cambios.prioridad;
     if (cambios.responsables != null) c['responsables'] = cambios.responsables!.map((p) => p.nombre).toList();
+    if (cambios.locales != null) c['locales'] = cambios.locales;
     if (cambios.checklist != null) {
       c['checklist'] = cambios.checklist!.map((p) => {'t': p.texto, 'ok': p.hecho}).toList();
     }

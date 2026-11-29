@@ -1,10 +1,7 @@
-import 'persona.dart';
-
-/// Datos para hablar con el panel y saber quién usa la app.
+/// Dirección del panel (Apps Script) y token de su API.
 class Conexion {
-  const Conexion({required this.url, required this.token, required this.yo});
+  const Conexion({required this.url, required this.token});
 
   final String url;
   final String token;
-  final Persona yo;
 }

@@ -52,8 +52,7 @@ ResumenHoy calcularResumenHoy(List<Pendiente> urgentes, List<Pendiente> todos, D
       if (a.hora.isEmpty != b.hora.isEmpty) return a.hora.isEmpty ? 1 : -1;
       return a.hora.compareTo(b.hora);
     });
-  final altaSinFecha =
-      abiertas.where((p) => p.fecha == null && p.prioridad.toLowerCase() == 'alta').toList();
+  final altaSinFecha = abiertas.where((p) => p.fecha == null && p.prioridad.toLowerCase() == 'alta').toList();
   final estancados = abiertas.where((p) => p.estaEstancada(hoy) && !antes(p)).toList()
     ..sort((a, b) => b.diasSinCambio(hoy)!.compareTo(a.diasSinCambio(hoy)!));
 
@@ -66,7 +65,8 @@ ResumenHoy calcularResumenHoy(List<Pendiente> urgentes, List<Pendiente> todos, D
   final abiertasTodas = todos.where((p) => p.estaAbierta).toList();
   final carga = {
     for (final persona in personal.personas)
-      persona.nombre: abiertasTodas.where((p) => p.perteneceA(persona.nombre) || p.involucradas.contains(persona.nombre)).length,
+      persona.nombre:
+          abiertasTodas.where((p) => p.perteneceA(persona.nombre) || p.involucradas.contains(persona.nombre)).length,
   };
   final limite = hoy.subtract(const Duration(days: 7));
   return ResumenHoy(

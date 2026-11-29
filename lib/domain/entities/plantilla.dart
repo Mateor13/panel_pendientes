@@ -38,8 +38,7 @@ class Plantilla {
     if (crudo is! Map) return null;
     final nombre = '${crudo['nombre'] ?? ''}'.trim();
     if (nombre.isEmpty) return null;
-    List<String> textos(Object? v, int max) =>
-        v is List ? v.whereType<String>().take(max).toList() : const [];
+    List<String> textos(Object? v, int max) => v is List ? v.whereType<String>().take(max).toList() : const [];
     return Plantilla(
       nombre: nombre.length > 40 ? nombre.substring(0, 40) : nombre,
       tarea: '${crudo['tarea'] ?? ''}',

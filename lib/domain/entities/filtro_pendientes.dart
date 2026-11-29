@@ -73,7 +73,7 @@ class FiltroPendientes {
       _pasaTexto(p) &&
       (ignorarEstado || _pasaEstado(p)) &&
       _pasa(prioridades, p.prioridad) &&
-      _pasa(locales, p.local) &&
+      (locales.isEmpty || p.locales.any(locales.contains)) &&
       (etiquetas.isEmpty || p.etiquetas.any(etiquetas.contains)) &&
       _pasaFecha(p, hoy);
 
@@ -83,9 +83,7 @@ class FiltroPendientes {
   bool _pasaTexto(Pendiente p) {
     final t = texto.trim().toLowerCase();
     if (t.isEmpty) return true;
-    return p.tarea.toLowerCase().contains(t) ||
-        p.local.toLowerCase().contains(t) ||
-        p.notas.toLowerCase().contains(t);
+    return p.tarea.toLowerCase().contains(t) || p.local.toLowerCase().contains(t) || p.notas.toLowerCase().contains(t);
   }
 
   bool _pasaEstado(Pendiente p) {

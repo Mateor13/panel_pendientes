@@ -16,7 +16,5 @@ class Configuracion {
   /// La pestaña de equipo tiene la lista más completa de opciones.
   OpcionesHoja get opciones =>
       hojas[hojaEquipo] ??
-      (hojas.isNotEmpty
-          ? hojas.values.first
-          : const OpcionesHoja(estados: [], prioridades: [], locales: []));
+      (hojas.isNotEmpty ? hojas.values.first : const OpcionesHoja(estados: [], prioridades: [], locales: []));
 }
