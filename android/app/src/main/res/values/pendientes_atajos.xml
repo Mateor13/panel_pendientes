@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="atajo_nuevo_corto">Nuevo pendiente</string>
+    <string name="atajo_nuevo_largo">Crear un pendiente nuevo</string>
+    <string name="atajo_hoy_corto">Hoy</string>
+    <string name="atajo_hoy_largo">Ver los pendientes de hoy</string>
+</resources>
