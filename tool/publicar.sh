@@ -9,6 +9,10 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
+# Git Bash (Windows) convierte por su cuenta los argumentos que parecen rutas: "/api/panel" acabaría como
+# "C:/Program Files/Git/api/panel" dentro de la app. Esto lo desactiva.
+export MSYS_NO_PATHCONV=1 MSYS2_ARG_CONV_EXCL='*'
+
 SITIO="${SITIO:-https://panel-pendientes-rust.vercel.app}"
 QUE="${1:-todo}"
 
@@ -54,6 +58,10 @@ EOF
 if [ "$QUE" = "todo" ] || [ "$QUE" = "web" ]; then
   echo "▶ Compilando la web…"
   flutter build web --release --dart-define=PANEL_PROXY=/api/panel >/dev/null
+  # La app debe llamar a /api/panel (relativo a la página), no a una ruta del disco.
+  if ! grep -q '"/api/panel"' build/web/main.dart.js || grep -q 'Program Files' build/web/main.dart.js; then
+    echo "✖ La dirección del intermediario quedó mal dentro de la web (debe ser /api/panel)."; exit 1
+  fi
   rm -rf build/vercel && mkdir -p build/vercel/api
   cp -r build/web/. build/vercel/
   cp vercel/api/panel.js build/vercel/api/
@@ -71,6 +79,10 @@ if [ "$QUE" = "todo" ] || [ "$QUE" = "apk" ]; then
   echo "▶ Generando la APK…"
   flutter build apk --release --dart-define=PANEL_PROXY="$SITIO/api/panel" >/dev/null
   APK=build/app/outputs/flutter-apk/app-release.apk
+  # grep -c lee todo (con -q cortaría la tubería y pipefail lo daría por fallo).
+  if [ "$(unzip -p "$APK" lib/arm64-v8a/libapp.so | grep -ac "$SITIO/api/panel")" = "0" ]; then
+    echo "✖ La APK no apunta a $SITIO/api/panel."; exit 1
+  fi
   sin_secretos "$APK"
   VERSION=$(grep -E '^version:' pubspec.yaml | awk '{print $2}')
   cp "$APK" "build/Pendientes-$VERSION.apk"
