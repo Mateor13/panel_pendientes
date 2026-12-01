@@ -33,7 +33,13 @@ import 'package:provider/provider.dart';
 
 /// Panel en memoria que anota los cambios de fecha.
 class _Falso
-    implements PanelRepository, PendientesEscritura, PersonalRepository, AjustesRepository, AparienciaRepository, PlantillasRepository {
+    implements
+        PanelRepository,
+        PendientesEscritura,
+        PersonalRepository,
+        AjustesRepository,
+        AparienciaRepository,
+        PlantillasRepository {
   _Falso(this.pendientes);
 
   List<Pendiente> pendientes;
@@ -48,15 +54,24 @@ class _Falso
       );
 
   @override
-  Future<void> actualizar(String tarea, CambiosPendiente c, Persona actor) async {
+  Future<Pendiente?> actualizar(String tarea, CambiosPendiente c, Persona actor) async {
     cambios[tarea] = c.fecha;
     pendientes = [for (final p in pendientes) p.tarea == tarea ? p.copyWith(fecha: c.fecha) : p];
+    return null;
   }
 
   @override
-  Future<void> agregar(NuevoPendiente nuevo, Persona actor) async {}
+  Future<Pendiente?> agregar(NuevoPendiente nuevo, Persona actor) async => null;
   @override
-  Future<void> comentar(String tarea, String texto, Persona autor) async {}
+  Future<Pendiente?> comentar(String tarea, String texto, Persona autor) async => null;
+  @override
+  Future<Map<String, String>> actualizarVarios(Map<String, CambiosPendiente> cambios, Persona actor) async {
+    for (final e in cambios.entries) {
+      await actualizar(e.key, e.value, actor);
+    }
+    return const {};
+  }
+
   @override
   Future<List<Persona>> agregarPersona(String nombre, {String correo = ''}) async => const [];
   @override
@@ -156,7 +171,8 @@ void main() {
     expect(evento, findsOneWidget);
     final gesto = await tester.startGesture(tester.getCenter(evento), kind: PointerDeviceKind.mouse);
     await tester.pump();
-    await gesto.moveTo(tester.getCenter(find.byKey(ValueKey('celda-${fechaIso(destino)}'))), timeStamp: const Duration(milliseconds: 50));
+    await gesto.moveTo(tester.getCenter(find.byKey(ValueKey('celda-${fechaIso(destino)}'))),
+        timeStamp: const Duration(milliseconds: 50));
     await tester.pump();
     await gesto.moveBy(const Offset(2, 2));
     await tester.pump();

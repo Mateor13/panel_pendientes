@@ -13,11 +13,36 @@ class _RemotoFalso implements PanelRemoteDataSource {
   @override
   Future<Map<String, dynamic>> leer() async => {'tareas': [], 'config': {}};
   @override
-  Future<void> agregar(Map<String, dynamic> datos) async => ultimoAgregar = datos;
+  Map<String, dynamic>? ultimoVarios;
+
+  /// Lo que responde el panel a las escrituras (el pendiente como quedó).
+  Map<String, dynamic> respuesta = const {};
+
   @override
-  Future<void> actualizar(Map<String, dynamic> datos) async => ultimoActualizar = datos;
+  Future<Map<String, dynamic>> agregar(Map<String, dynamic> datos) async {
+    ultimoAgregar = datos;
+    return respuesta;
+  }
+
   @override
-  Future<void> comentar(Map<String, dynamic> datos) async {}
+  Future<Map<String, dynamic>> actualizar(Map<String, dynamic> datos) async {
+    ultimoActualizar = datos;
+    return respuesta;
+  }
+
+  @override
+  Future<Map<String, dynamic>> actualizarVarios(Map<String, dynamic> datos) async {
+    ultimoVarios = datos;
+    return {
+      'resultados': [
+        {'ok': true},
+        {'ok': false, 'error': 'No encontré esa tarea'},
+      ],
+    };
+  }
+
+  @override
+  Future<Map<String, dynamic>> comentar(Map<String, dynamic> datos) async => respuesta;
   @override
   Future<List<String>> agregarPersona(Map<String, dynamic> datos) async => ['Mateo', 'Joss', '${datos['nombre']}'];
   @override
@@ -42,8 +67,12 @@ class _RemotoFalso implements PanelRemoteDataSource {
   @override
   Future<Map<String, dynamic>> guardarAjustes(Map<String, dynamic> datos) async {
     ultimosAjustes = datos;
-    return {'ajustes': datos, 'personal': ['Mateo', 'Joss']};
+    return {
+      'ajustes': datos,
+      'personal': ['Mateo', 'Joss']
+    };
   }
+
   @override
   Future<Map<String, dynamic>> enviarResumenSemanal() async => {'enviados': 2};
 }
@@ -128,5 +157,41 @@ void main() {
     await repo.guardarAvisos(a);
     expect(remoto.ultimosAjustes!['dia'], 0);
     expect(await repo.enviarResumenSemanal(), 2);
+  });
+
+  test('las escrituras devuelven el pendiente que manda el panel', () async {
+    final remoto = _RemotoFalso()
+      ..respuesta = {
+        'pendiente': {
+          'tarea': 'Pagar luz',
+          'estado': 'Completada',
+          'responsables': ['Mateo', 'Joss'],
+          'prioridad': 'Alta',
+          'local': 'IDV',
+          'fecha': '2026-12-02',
+          'hora': '',
+          'horaFin': '',
+          'notas': '',
+          'hoja': 'EQUIPO DINAMITA',
+        },
+      };
+    final repo = PanelRepositoryImpl(remoto);
+    final p = await repo.actualizar('Pagar luz', const CambiosPendiente(estado: 'Completada'), Persona.mateo);
+    expect(p!.estado, 'Completada');
+    expect(p.fecha, DateTime(2026, 12, 2));
+    expect(p.grupo, 'Compartidas'); // se calcula con el personal
+    remoto.respuesta = const {};
+    expect(await repo.comentar('Pagar luz', 'hola', Persona.mateo), isNull); // Apps Script anterior
+  });
+
+  test('actualizarVarios manda una sola petición y devuelve los errores por tarea', () async {
+    final remoto = _RemotoFalso();
+    final errores = await PanelRepositoryImpl(remoto).actualizarVarios(
+      {'Pagar luz': const CambiosPendiente(prioridad: 'Alta'), 'Otra': const CambiosPendiente(prioridad: 'Alta')},
+      Persona.mateo,
+    );
+    expect((remoto.ultimoVarios!['lista'] as List).length, 2);
+    expect(remoto.ultimoVarios!['actor'], 'Mateo');
+    expect(errores, {'Otra': 'No encontré esa tarea'});
   });
 }

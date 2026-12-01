@@ -19,7 +19,7 @@ QUE="${1:-todo}"
 echo "▶ Validando (análisis, pruebas de la app y del intermediario)…"
 if flutter analyze 2>&1 | grep -E "^\s*error " ; then echo "✖ flutter analyze tiene errores"; exit 1; fi
 flutter test >/dev/null || { echo "✖ fallan las pruebas de Flutter"; exit 1; }
-node --test vercel/panel.test.mjs >/dev/null 2>&1 || { echo "✖ fallan las pruebas del intermediario"; exit 1; }
+node --test vercel/panel.test.mjs app-script/api.test.mjs >/dev/null 2>&1 || { echo "✖ fallan las pruebas del intermediario o del Apps Script"; exit 1; }
 
 # Comprueba que un directorio o archivo no contenga los valores del .env.
 sin_secretos() {

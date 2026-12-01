@@ -31,7 +31,13 @@ import 'package:provider/provider.dart';
 
 /// Panel en memoria que anota los cambios de fecha.
 class _Falso
-    implements PanelRepository, PendientesEscritura, PersonalRepository, AjustesRepository, AparienciaRepository, PlantillasRepository {
+    implements
+        PanelRepository,
+        PendientesEscritura,
+        PersonalRepository,
+        AjustesRepository,
+        AparienciaRepository,
+        PlantillasRepository {
   _Falso(this.pendientes);
 
   List<Pendiente> pendientes;
@@ -43,20 +49,30 @@ class _Falso
         pendientes: pendientes,
         configuracion: const Configuracion({
           'MATEO': OpcionesHoja(estados: ['En proceso'], prioridades: ['Medio'], locales: ['IDV', 'AQUA', 'LDU']),
-          'EQUIPO DINAMITA': OpcionesHoja(estados: ['En proceso'], prioridades: ['Medio'], locales: ['IDV', 'AQUA', 'LDU']),
+          'EQUIPO DINAMITA':
+              OpcionesHoja(estados: ['En proceso'], prioridades: ['Medio'], locales: ['IDV', 'AQUA', 'LDU']),
         }),
       );
 
   @override
-  Future<void> actualizar(String tarea, CambiosPendiente c, Persona actor) async {
+  Future<Pendiente?> actualizar(String tarea, CambiosPendiente c, Persona actor) async {
     cambios[tarea] = c.fecha;
     ultimos.add(c);
+    return null;
   }
 
   @override
-  Future<void> agregar(NuevoPendiente nuevo, Persona actor) async {}
+  Future<Pendiente?> agregar(NuevoPendiente nuevo, Persona actor) async => null;
   @override
-  Future<void> comentar(String tarea, String texto, Persona autor) async {}
+  Future<Pendiente?> comentar(String tarea, String texto, Persona autor) async => null;
+  @override
+  Future<Map<String, String>> actualizarVarios(Map<String, CambiosPendiente> cambios, Persona actor) async {
+    for (final e in cambios.entries) {
+      await actualizar(e.key, e.value, actor);
+    }
+    return const {};
+  }
+
   @override
   Future<List<Persona>> agregarPersona(String nombre, {String correo = ''}) async => const [];
   @override

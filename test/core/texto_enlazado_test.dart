@@ -23,11 +23,13 @@ void main() {
   });
 
   test('un correo no es una mención', () {
-    expect(partirTexto('escribe a mail@joss.com', personal: personal), const [Segmento(TipoSegmento.texto, 'escribe a mail@joss.com')]);
+    expect(partirTexto('escribe a mail@joss.com', personal: personal),
+        const [Segmento(TipoSegmento.texto, 'escribe a mail@joss.com')]);
   });
 
   test('solo http(s): javascript: y html quedan como texto', () {
-    expect(partirTexto('javascript:alert(1) <b>x</b>'), const [Segmento(TipoSegmento.texto, 'javascript:alert(1) <b>x</b>')]);
+    expect(partirTexto('javascript:alert(1) <b>x</b>'),
+        const [Segmento(TipoSegmento.texto, 'javascript:alert(1) <b>x</b>')]);
   });
 
   test('texto vacío', () {

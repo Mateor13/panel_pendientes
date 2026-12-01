@@ -7,7 +7,9 @@ import '../../domain/entities/cambios_pendiente.dart';
 import '../../domain/entities/configuracion.dart';
 import '../../domain/entities/nuevo_pendiente.dart';
 import '../../domain/entities/panel.dart';
+import '../../domain/entities/pendiente.dart';
 import '../../domain/entities/persona.dart';
+import '../../domain/entities/personal.dart';
 import '../../domain/repositories/configuracion_repository.dart';
 import '../../domain/repositories/panel_cache.dart';
 import '../../domain/repositories/panel_repository.dart';
@@ -16,12 +18,19 @@ import '../../domain/repositories/personal_repository.dart';
 import '../datasources/panel_remote_datasource.dart';
 import '../models/pendiente_mapper.dart';
 
-class PanelRepositoryImpl
-    implements PanelRepository, PendientesEscritura, PersonalRepository, ConfiguracionRepository {
+class PanelRepositoryImpl implements PanelRepository, PendientesEscritura, PersonalRepository, ConfiguracionRepository {
   PanelRepositoryImpl(this._remoto, [this._cache]);
 
   final PanelRemoteDataSource _remoto;
   final PanelCache? _cache;
+
+  /// Personal de la última lectura: hace falta para saber a quién pertenece un pendiente que devuelve el panel.
+  Personal _personal = Personal.base;
+
+  Pendiente? _pendienteDe(Map<String, dynamic> respuesta) {
+    final p = respuesta['pendiente'];
+    return p is Map ? PendienteMapper.pendiente(Map<String, dynamic>.from(p), _personal) : null;
+  }
 
   /// Lee el panel. Si no hay conexión y hay una copia guardada, devuelve esa copia (marcada como tal).
   @override
@@ -29,6 +38,7 @@ class PanelRepositoryImpl
     try {
       final json = await _remoto.leer();
       final panel = PendienteMapper.panel(json);
+      _personal = panel.personal;
       try {
         await _cache?.guardarPanel(jsonEncode(json));
       } on Object {
@@ -46,14 +56,16 @@ class PanelRepositoryImpl
     try {
       final crudo = await _cache?.leerPanel();
       if (crudo == null) return null;
-      return PendienteMapper.panel(Map<String, dynamic>.from(jsonDecode(crudo) as Map), desdeCache: true);
+      final panel = PendienteMapper.panel(Map<String, dynamic>.from(jsonDecode(crudo) as Map), desdeCache: true);
+      _personal = panel.personal;
+      return panel;
     } on Object {
       return null;
     }
   }
 
   @override
-  Future<void> agregar(NuevoPendiente nuevo, Persona actor) => _remoto.agregar({
+  Future<Pendiente?> agregar(NuevoPendiente nuevo, Persona actor) async => _pendienteDe(await _remoto.agregar({
         'tarea': nuevo.tarea.trim(),
         'estado': nuevo.estado,
         'prioridad': nuevo.prioridad,
@@ -65,10 +77,32 @@ class PanelRepositoryImpl
         if (nuevo.pasos.isNotEmpty) 'checklist': nuevo.pasos.map((t) => {'t': t, 'ok': false}).toList(),
         if (nuevo.etiquetas.isNotEmpty) 'etiquetas': nuevo.etiquetas,
         'actor': actor.nombre,
-      });
+      }));
 
   @override
-  Future<void> actualizar(String tarea, CambiosPendiente cambios, Persona actor) {
+  Future<Pendiente?> actualizar(String tarea, CambiosPendiente cambios, Persona actor) async => _pendienteDe(
+      await _remoto.actualizar({'original': tarea, 'actor': actor.nombre, 'cambios': _cambiosJson(cambios)}));
+
+  @override
+  Future<Map<String, String>> actualizarVarios(Map<String, CambiosPendiente> cambios, Persona actor) async {
+    final tareas = cambios.keys.toList();
+    final r = await _remoto.actualizarVarios({
+      'actor': actor.nombre,
+      'lista': [
+        for (final t in tareas) {'original': t, 'cambios': _cambiosJson(cambios[t]!)}
+      ],
+    });
+    final resultados = r['resultados'] is List ? r['resultados'] as List : const [];
+    return {
+      for (var i = 0; i < tareas.length; i++)
+        if (i >= resultados.length || resultados[i] is! Map || (resultados[i] as Map)['ok'] != true)
+          tareas[i]: i < resultados.length && resultados[i] is Map
+              ? '${(resultados[i] as Map)['error'] ?? 'Error desconocido.'}'
+              : 'Sin respuesta.',
+    };
+  }
+
+  static Map<String, dynamic> _cambiosJson(CambiosPendiente cambios) {
     final c = <String, dynamic>{};
     if (cambios.tarea != null) c['tarea'] = cambios.tarea!.trim();
     if (cambios.estado != null) c['estado'] = cambios.estado;
@@ -93,16 +127,19 @@ class PanelRepositoryImpl
     if (cambios.checklist != null) {
       c['checklist'] = cambios.checklist!.map((p) => {'t': p.texto, 'ok': p.hecho}).toList();
     }
-    return _remoto.actualizar({'original': tarea, 'actor': actor.nombre, 'cambios': c});
+    return c;
   }
 
   @override
-  Future<void> comentar(String tarea, String texto, Persona autor) =>
-      _remoto.comentar({'tarea': tarea, 'autor': autor.nombre, 'texto': texto});
+  Future<Pendiente?> comentar(String tarea, String texto, Persona autor) async =>
+      _pendienteDe(await _remoto.comentar({'tarea': tarea, 'autor': autor.nombre, 'texto': texto}));
 
   @override
-  Future<List<Persona>> agregarPersona(String nombre, {String correo = ''}) async =>
-      (await _remoto.agregarPersona({'nombre': nombre, 'correo': correo})).map(Persona.new).toList();
+  Future<List<Persona>> agregarPersona(String nombre, {String correo = ''}) async {
+    final personas = (await _remoto.agregarPersona({'nombre': nombre, 'correo': correo})).map(Persona.new).toList();
+    _personal = Personal(personas);
+    return personas;
+  }
 
   @override
   Future<List<Persona>> quitarPersona(String nombre) async =>

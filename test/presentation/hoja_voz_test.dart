@@ -7,6 +7,7 @@ import 'package:panel_pendientes/domain/entities/configuracion.dart';
 import 'package:panel_pendientes/domain/entities/conexion.dart';
 import 'package:panel_pendientes/domain/entities/nuevo_pendiente.dart';
 import 'package:panel_pendientes/domain/entities/panel.dart';
+import 'package:panel_pendientes/domain/entities/pendiente.dart';
 import 'package:panel_pendientes/domain/entities/persona.dart';
 import 'package:panel_pendientes/domain/entities/personal.dart';
 import 'package:panel_pendientes/domain/entities/plantilla.dart';
@@ -56,7 +57,13 @@ class _VozFalsa implements ReconocimientoVoz {
 }
 
 class _Falso
-    implements PanelRepository, PendientesEscritura, PersonalRepository, AjustesRepository, AparienciaRepository, PlantillasRepository {
+    implements
+        PanelRepository,
+        PendientesEscritura,
+        PersonalRepository,
+        AjustesRepository,
+        AparienciaRepository,
+        PlantillasRepository {
   @override
   Future<Panel> obtenerPanel() async => const Panel(
         pendientes: [],
@@ -66,11 +73,19 @@ class _Falso
         }),
       );
   @override
-  Future<void> actualizar(String tarea, CambiosPendiente c, Persona actor) async {}
+  Future<Pendiente?> actualizar(String tarea, CambiosPendiente c, Persona actor) async => null;
   @override
-  Future<void> agregar(NuevoPendiente nuevo, Persona actor) async {}
+  Future<Pendiente?> agregar(NuevoPendiente nuevo, Persona actor) async => null;
   @override
-  Future<void> comentar(String tarea, String texto, Persona autor) async {}
+  Future<Pendiente?> comentar(String tarea, String texto, Persona autor) async => null;
+  @override
+  Future<Map<String, String>> actualizarVarios(Map<String, CambiosPendiente> cambios, Persona actor) async {
+    for (final e in cambios.entries) {
+      await actualizar(e.key, e.value, actor);
+    }
+    return const {};
+  }
+
   @override
   Future<List<Persona>> agregarPersona(String nombre, {String correo = ''}) async => const [];
   @override

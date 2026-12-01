@@ -46,7 +46,7 @@ class PanelNotifier extends ChangeNotifier {
     required AparienciaRepository apariencia,
     ConfiguracionRepository? configuracion,
   })  : _configuracion = configuracion,
-         _obtenerPanel = obtenerPanel,
+        _obtenerPanel = obtenerPanel,
         _agregarPendiente = agregarPendiente,
         _cambiarEstado = cambiarEstado,
         _reprogramar = reprogramar,
@@ -204,7 +204,8 @@ class PanelNotifier extends ChangeNotifier {
   Future<String> aplicarLote(CambiosPendiente cambios) async {
     final actor = await _actor();
     final config = _panel?.configuracion;
-    var hechos = 0, omitidos = 0, fallos = 0;
+    var omitidos = 0, fallos = 0;
+    final porTarea = <String, CambiosPendiente>{};
     for (final tarea in _seleccion.toList()) {
       final p = actual(tarea);
       if (p == null) continue;
@@ -215,13 +216,25 @@ class PanelNotifier extends ChangeNotifier {
         omitidos++;
         continue;
       }
+      porTarea[tarea] = cambios;
+    }
+    if (porTarea.isNotEmpty) {
       try {
-        await _actualizar(tarea, cambios, actor);
-        hechos++;
-      } on AppException {
-        fallos++;
+        // Todo en una sola petición.
+        fallos = (await _enCola(() => _actualizar.varios(porTarea, actor))).length;
+      } on AppException catch (e) {
+        if (e.mensaje != 'Acción no válida.') rethrow;
+        // Apps Script anterior, sin "actualizarVarios": uno por uno.
+        for (final tarea in porTarea.keys) {
+          try {
+            await _enCola(() => _actualizar(tarea, cambios, actor));
+          } on AppException {
+            fallos++;
+          }
+        }
       }
     }
+    final hechos = porTarea.length - fallos;
     _seleccion.clear();
     await cargar();
     return '$hechos actualizados'
@@ -250,8 +263,46 @@ class PanelNotifier extends ChangeNotifier {
     notifyListeners();
   }
 
+  // ---- Escrituras ----
+  // Se mandan de una en una y en orden: así un cambio rápido detrás de otro (renombrar y luego editar las notas)
+  // nunca llega al panel antes que el anterior.
+  Future<void> _cola = Future.value();
+  int _escrituras = 0;
+
+  /// true mientras hay cambios enviándose al panel.
+  bool get guardando => _escrituras > 0;
+
+  Future<T> _enCola<T>(Future<T> Function() escritura) {
+    _escrituras++;
+    notifyListeners();
+    final resultado = _cola.then((_) async {
+      try {
+        return await escritura();
+      } finally {
+        // Antes de que quien espera siga: así ve el contador ya sin esta escritura.
+        _escrituras--;
+        notifyListeners();
+      }
+    });
+    _cola = resultado.then<void>((_) {}, onError: (Object _) {});
+    return resultado;
+  }
+
+  /// Pone la versión que devolvió el panel (la fuente de verdad: p. ej. una tarea repetitiva que se reprogramó al
+  /// completarla). Si detrás vienen más cambios en cola, se espera a que terminen para no pisar lo que se ve.
+  void _usarDelServidor(Pendiente? servidor) {
+    final actual = _panel;
+    if (servidor == null || actual == null || _escrituras > 0) return;
+    final clave = servidor.tarea.trim().toLowerCase();
+    _panel = actual.conPendientes([
+      for (final p in actual.pendientes) p.tarea.trim().toLowerCase() == clave ? servidor : p,
+    ]);
+    notifyListeners();
+  }
+
   /// Aplica el cambio en pantalla enseguida y lo confirma con el servidor; si falla, vuelve a cargar.
-  Future<void> _optimista(String tarea, Pendiente Function(Pendiente) cambio, Future<void> Function() remoto) async {
+  Future<bool> _optimista(
+      String tarea, Pendiente Function(Pendiente) cambio, Future<Pendiente?> Function() remoto) async {
     final actual = _panel;
     if (actual != null) {
       _panel = actual.conPendientes([
@@ -260,12 +311,14 @@ class PanelNotifier extends ChangeNotifier {
       notifyListeners();
     }
     try {
-      await remoto();
+      _usarDelServidor(await _enCola(remoto));
+      return true;
     } on AppException catch (e) {
       // cargar() borra el error: se vuelve a poner después para que se vea.
       await cargar();
       _error = e.mensaje;
       notifyListeners();
+      return false;
     }
   }
 
@@ -285,7 +338,10 @@ class PanelNotifier extends ChangeNotifier {
       for (var i = 0; i < p.checklist.length; i++)
         i == indice ? p.checklist[i].copyWith(hecho: !p.checklist[i].hecho) : p.checklist[i],
     ];
-    await _optimista(p.tarea, (x) => x.copyWith(checklist: nueva), () => _alternarPaso(p, indice, actor));
+    await _optimista(p.tarea, (x) => x.copyWith(checklist: nueva), () async {
+      await _alternarPaso(p, indice, actor);
+      return null;
+    });
   }
 
   /// Cambia cualquier campo de un pendiente. Devuelve el nombre con el que queda (cambia si se renombró).
@@ -298,15 +354,8 @@ class PanelNotifier extends ChangeNotifier {
       return p.tarea;
     }
     final actor = await _actor();
-    var ok = true;
-    await _optimista(p.tarea, (x) => cambios.aplicarA(x, personal), () async {
-      try {
-        await _actualizar(p.tarea, cambios, actor);
-      } on AppException {
-        ok = false;
-        rethrow;
-      }
-    });
+    final ok =
+        await _optimista(p.tarea, (x) => cambios.aplicarA(x, personal), () => _actualizar(p.tarea, cambios, actor));
     return ok && nombre != null ? nombre : p.tarea;
   }
 
@@ -358,8 +407,13 @@ class PanelNotifier extends ChangeNotifier {
 
   Future<void> comentar(Pendiente p, String texto) async {
     try {
-      await _comentar(p.tarea, texto, await _actor());
-      await cargar();
+      final actor = await _actor();
+      final servidor = await _enCola(() => _comentar(p.tarea, texto, actor));
+      if (servidor == null) {
+        await cargar(); // Apps Script anterior: no devuelve el pendiente.
+      } else {
+        _usarDelServidor(servidor);
+      }
     } on AppException catch (e) {
       _error = e.mensaje;
       notifyListeners();
@@ -369,8 +423,15 @@ class PanelNotifier extends ChangeNotifier {
   /// Devuelve true si se creó.
   Future<bool> agregar(NuevoPendiente nuevo) async {
     try {
-      await _agregarPendiente(nuevo, await _actor());
-      await cargar();
+      final actor = await _actor();
+      final creado = await _enCola(() => _agregarPendiente(nuevo, actor));
+      final actual = _panel;
+      if (creado == null || actual == null) {
+        await cargar(); // Apps Script anterior: no devuelve el pendiente.
+      } else {
+        _panel = actual.conPendientes([...actual.pendientes, creado]);
+        notifyListeners();
+      }
       return true;
     } on AppException catch (e) {
       _error = e.mensaje;

@@ -27,7 +27,11 @@ void main() {
     test('datos inválidos se descartan sin romper', () {
       expect(Plantilla.desdeJson(5), isNull);
       expect(Plantilla.desdeJson({'nombre': '  '}), isNull);
-      final p = Plantilla.desdeJson({'nombre': 'x', 'pasos': [1, 'ok', null], 'responsables': 'no'})!;
+      final p = Plantilla.desdeJson({
+        'nombre': 'x',
+        'pasos': [1, 'ok', null],
+        'responsables': 'no'
+      })!;
       expect(p.pasos, ['ok']);
       expect(p.responsables, isEmpty);
     });
@@ -35,11 +39,26 @@ void main() {
 
   group('NuevoPendiente', () {
     test('copiaDe conserva el contenido, borra el avance y no deja el estado "Completada"', () {
-      final original = pendienteDe('Inventarios', estado: 'Completada', prioridad: 'Alta', local: 'LDU, IDV', fecha: DateTime(2026, 11, 22), etiquetas: ['bodega']);
+      final original = pendienteDe('Inventarios',
+          estado: 'Completada',
+          prioridad: 'Alta',
+          local: 'LDU, IDV',
+          fecha: DateTime(2026, 11, 22),
+          etiquetas: ['bodega']);
       final conPasos = Pendiente(
-        tarea: original.tarea, estado: original.estado, responsables: original.responsables, prioridad: original.prioridad,
-        local: original.local, fecha: original.fecha, hora: '09:30', horaFin: '', notas: 'nota', hoja: 'MATEO', grupo: 'Mateo',
-        etiquetas: original.etiquetas, checklist: const [ChecklistItem(texto: 'Contar', hecho: true)],
+        tarea: original.tarea,
+        estado: original.estado,
+        responsables: original.responsables,
+        prioridad: original.prioridad,
+        local: original.local,
+        fecha: original.fecha,
+        hora: '09:30',
+        horaFin: '',
+        notas: 'nota',
+        hoja: 'MATEO',
+        grupo: 'Mateo',
+        etiquetas: original.etiquetas,
+        checklist: const [ChecklistItem(texto: 'Contar', hecho: true)],
       );
       final copia = NuevoPendiente.copiaDe(conPasos, responsables: const [Persona.mateo], estadoInicial: 'No iniciada');
       expect(copia.tarea, 'Inventarios (copia)');
@@ -52,8 +71,17 @@ void main() {
 
     test('dePlantilla usa la prioridad por defecto si la plantilla no trae una', () {
       const pl = Plantilla(nombre: 'x', pasos: ['a']);
-      final n = NuevoPendiente.dePlantilla(pl, responsables: const [Persona.joss], estadoInicial: 'No iniciada', prioridadPorDefecto: 'Medio');
-      expect([n.prioridad, n.estado, n.pasos], ['Medio', 'No iniciada', ['a']]);
+      final n = NuevoPendiente.dePlantilla(pl,
+          responsables: const [Persona.joss], estadoInicial: 'No iniciada', prioridadPorDefecto: 'Medio');
+      expect([
+        n.prioridad,
+        n.estado,
+        n.pasos
+      ], [
+        'Medio',
+        'No iniciada',
+        ['a']
+      ]);
     });
   });
 
@@ -61,8 +89,10 @@ void main() {
     test('7+ días sin cambios, abierta y ya empezada', () {
       expect(pendienteDe('a', ultimoCambio: DateTime(2026, 11, 11)).estaEstancada(hoyDePrueba), isTrue);
       expect(pendienteDe('a', ultimoCambio: DateTime(2026, 11, 12)).estaEstancada(hoyDePrueba), isFalse);
-      expect(pendienteDe('a', estado: 'No iniciada', ultimoCambio: DateTime(2026, 1, 1)).estaEstancada(hoyDePrueba), isFalse);
-      expect(pendienteDe('a', estado: 'Completada', ultimoCambio: DateTime(2026, 1, 1)).estaEstancada(hoyDePrueba), isFalse);
+      expect(pendienteDe('a', estado: 'No iniciada', ultimoCambio: DateTime(2026, 1, 1)).estaEstancada(hoyDePrueba),
+          isFalse);
+      expect(pendienteDe('a', estado: 'Completada', ultimoCambio: DateTime(2026, 1, 1)).estaEstancada(hoyDePrueba),
+          isFalse);
       expect(pendienteDe('a').estaEstancada(hoyDePrueba), isFalse); // sin historial
     });
   });

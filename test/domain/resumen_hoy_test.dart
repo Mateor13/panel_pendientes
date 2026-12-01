@@ -54,7 +54,8 @@ void main() {
     expect(r.cargaPorPersona['Joss'], 0);
   });
   test('sin urgencias cuando no hay nada', () {
-    final vacio = calcularResumenHoy([pendienteDe('tranquila', fecha: DateTime(2026, 12, 31))], const [], hoyDePrueba, _personal);
+    final vacio =
+        calcularResumenHoy([pendienteDe('tranquila', fecha: DateTime(2026, 12, 31))], const [], hoyDePrueba, _personal);
     expect(vacio.sinUrgencias, isTrue);
   });
   test('niveles de carga', () {

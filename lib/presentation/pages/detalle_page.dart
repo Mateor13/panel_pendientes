@@ -140,6 +140,18 @@ class _DetallePageState extends State<DetallePage> {
                     onPressed: () => Navigator.of(context).maybePop(),
                   ),
                   actions: [
+                    if (estado.guardando)
+                      const Padding(
+                        padding: EdgeInsets.symmetric(horizontal: 8),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            SizedBox(width: 14, height: 14, child: CircularProgressIndicator(strokeWidth: 2)),
+                            SizedBox(width: 8),
+                            Text('Guardando…'),
+                          ],
+                        ),
+                      ),
                     IconButton(
                       icon: const Icon(Icons.copy_all_rounded),
                       tooltip: 'Duplicar',

@@ -18,11 +18,13 @@ class _Remoto implements PanelRemoteDataSource {
   }
 
   @override
-  Future<void> agregar(Map<String, dynamic> datos) async {}
+  Future<Map<String, dynamic>> agregar(Map<String, dynamic> datos) async => const {};
   @override
-  Future<void> actualizar(Map<String, dynamic> datos) async {}
+  Future<Map<String, dynamic>> actualizar(Map<String, dynamic> datos) async => const {};
   @override
-  Future<void> comentar(Map<String, dynamic> datos) async {}
+  Future<Map<String, dynamic>> actualizarVarios(Map<String, dynamic> datos) async => const {};
+  @override
+  Future<Map<String, dynamic>> comentar(Map<String, dynamic> datos) async => const {};
   @override
   Future<List<String>> agregarPersona(Map<String, dynamic> datos) async => const [];
   @override
@@ -54,8 +56,14 @@ class _Cache implements PanelCache {
 void main() {
   final json = {
     'tareas': [
-      {'tarea': 'Uno', 'estado': 'En curso', 'responsables': ['Mateo'], 'hoja': 'MATEO', 'ultimoCambio': '2026-11-05',
-       'bloqueo': {'m': 'x', 'q': 'Joss', 'd': 'Dos'}},
+      {
+        'tarea': 'Uno',
+        'estado': 'En curso',
+        'responsables': ['Mateo'],
+        'hoja': 'MATEO',
+        'ultimoCambio': '2026-11-05',
+        'bloqueo': {'m': 'x', 'q': 'Joss', 'd': 'Dos'}
+      },
     ],
     'config': {},
   };

@@ -22,7 +22,9 @@ void main() {
       };
 
   test('sin agrupar devuelve todo en un solo grupo', () {
-    expect(nombres(AgruparPor.ninguno), {'': ['a', 'b', 'c', 'd', 'e']});
+    expect(nombres(AgruparPor.ninguno), {
+      '': ['a', 'b', 'c', 'd', 'e']
+    });
   });
   test('por estado usa el orden del panel y deja "Sin estado" al final', () {
     expect(nombres(AgruparPor.estado).keys.toList(), ['No iniciada', 'En curso', 'Completada', 'Sin estado']);

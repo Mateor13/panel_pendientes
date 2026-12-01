@@ -46,8 +46,16 @@ void main() {
     final panel = PendienteMapper.panel({
       'personal': ['Mateo', 'Joss', 'Ana'],
       'tareas': [
-        {'tarea': 'A', 'responsables': ['Ana'], 'hoja': 'ANA'},
-        {'tarea': 'B', 'responsables': ['Ana', 'Joss'], 'hoja': 'EQUIPO DINAMITA'},
+        {
+          'tarea': 'A',
+          'responsables': ['Ana'],
+          'hoja': 'ANA'
+        },
+        {
+          'tarea': 'B',
+          'responsables': ['Ana', 'Joss'],
+          'hoja': 'EQUIPO DINAMITA'
+        },
       ],
       'config': {},
     });
