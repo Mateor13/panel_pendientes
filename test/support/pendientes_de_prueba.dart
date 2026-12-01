@@ -27,7 +27,6 @@ Pendiente pendienteDe(
       hora: hora,
       horaFin: '',
       notas: '',
-      hoja: 'MATEO',
       grupo: grupo,
       involucradas: involucradas,
       etiquetas: etiquetas,

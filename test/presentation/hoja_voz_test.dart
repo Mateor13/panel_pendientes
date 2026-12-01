@@ -68,9 +68,8 @@ class _Falso
   Future<Panel> obtenerPanel() async => const Panel(
         pendientes: [],
         personal: Personal([Persona.mateo, Persona.joss]),
-        configuracion: Configuracion({
-          'EQUIPO DINAMITA': OpcionesHoja(estados: ['No iniciada'], prioridades: ['Alta', 'Medio'], locales: []),
-        }),
+        configuracion:
+            Configuracion(listas: OpcionesHoja(estados: ['No iniciada'], prioridades: ['Alta', 'Medio'], locales: [])),
       );
   @override
   Future<Pendiente?> actualizar(String tarea, CambiosPendiente c, Persona actor) async => null;

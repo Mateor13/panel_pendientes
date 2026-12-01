@@ -73,7 +73,7 @@ class _FormularioPageState extends State<FormularioPage> {
         : null;
     _pasos = [...n.pasos];
     _etiquetas = [...n.etiquetas];
-    // Si la pestaña no tiene ese valor, se deja el predeterminado en vez de romper el selector.
+    // Si ese valor ya no es una opción (se quitó en Ajustes), se deja el predeterminado en vez de romper el selector.
     final op = context.read<PanelNotifier>().panel?.configuracion.opciones;
     if (op != null) {
       if (_estado != null && !op.estados.contains(_estado)) _estado = null;
@@ -408,10 +408,7 @@ class _FormularioPageState extends State<FormularioPage> {
                     icono: Icons.place_outlined,
                     nombre: 'Locales',
                     child: SelectorLocales(
-                      // El panel solo guarda los locales de la pestaña a la que va el pendiente.
-                      opciones:
-                          notifier.panel?.configuracion.hojas[personal.hojaPara(_responsables.toList())]?.locales ??
-                              opciones.locales,
+                      opciones: opciones.locales,
                       elegidos: _locales,
                       alCambiar: (v) => setState(() => _locales = v),
                     ),

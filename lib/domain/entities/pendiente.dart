@@ -19,7 +19,6 @@ class Pendiente {
     required this.hora,
     required this.horaFin,
     required this.notas,
-    required this.hoja,
     required this.grupo,
     this.involucradas = const [],
     this.checklist = const [],
@@ -39,10 +38,8 @@ class Pendiente {
   final String horaFin;
   final String notas;
 
-  /// Pestaña de la hoja de cálculo de la que viene (MATEO, JOSS, EQUIPO DINAMITA).
-  final String hoja;
-
-  /// Nombre de la persona dueña, o "Compartidas". Lo calcula el mapper con la lista de personal.
+  /// Nombre de la persona dueña, o "Compartidas". Lo calcula el mapper con la lista de personal
+  /// a partir de los responsables.
   final String grupo;
 
   /// Personas del personal que participan.
@@ -120,7 +117,6 @@ class Pendiente {
         hora: hora ?? this.hora,
         horaFin: horaFin ?? this.horaFin,
         notas: notas ?? this.notas,
-        hoja: hoja,
         grupo: grupo ?? this.grupo,
         involucradas: involucradas ?? this.involucradas,
         checklist: checklist ?? this.checklist,

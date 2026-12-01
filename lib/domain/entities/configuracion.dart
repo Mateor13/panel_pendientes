@@ -39,27 +39,18 @@ class Renombre {
 }
 
 class Configuracion {
-  const Configuracion(
-    this.hojas, {
-    OpcionesHoja? listas,
-    this.protegidas = estadosProtegidos,
-  }) : _listas = listas;
+  const Configuracion({this.listas = OpcionesHoja.vacias, this.protegidas = estadosProtegidos});
 
-  final Map<String, OpcionesHoja> hojas;
-  final OpcionesHoja? _listas;
+  /// Estados, prioridades y locales que se pueden elegir, en su orden (se editan en Ajustes).
+  final OpcionesHoja listas;
 
   /// Estados que no se pueden quitar ni renombrar: el panel depende de ellos (vencidas, bloqueos, repetición).
   final List<String> protegidas;
 
   static const estadosProtegidos = ['No iniciada', 'Bloqueada', 'Completada'];
 
-  static const String hojaEquipo = 'EQUIPO DINAMITA';
-
-  /// La pestaña de equipo tiene la lista más completa de opciones.
-  OpcionesHoja get opciones => hojas[hojaEquipo] ?? (hojas.isNotEmpty ? hojas.values.first : OpcionesHoja.vacias);
-
-  /// Las listas editables, en su orden. Con un Apps Script anterior (que no las manda), las del equipo.
-  OpcionesHoja get listas => _listas ?? opciones;
+  /// Las opciones para elegir (lo mismo que [listas]).
+  OpcionesHoja get opciones => listas;
 
   bool esProtegida(TipoOpcion tipo, String valor) =>
       tipo == TipoOpcion.estados && protegidas.any((p) => p.toLowerCase() == valor.trim().toLowerCase());

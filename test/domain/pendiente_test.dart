@@ -5,8 +5,7 @@ import 'package:panel_pendientes/domain/entities/personal.dart';
 
 const _personal = Personal([Persona.mateo, Persona.joss, Persona('Ana')]);
 
-Pendiente _p({List<String> resp = const [], String hoja = 'MATEO', String estado = 'En curso', DateTime? fecha}) =>
-    Pendiente(
+Pendiente _p({List<String> resp = const [], String estado = 'En curso', DateTime? fecha}) => Pendiente(
       tarea: 'T',
       estado: estado,
       responsables: resp,
@@ -16,8 +15,7 @@ Pendiente _p({List<String> resp = const [], String hoja = 'MATEO', String estado
       hora: '',
       horaFin: '',
       notas: '',
-      hoja: hoja,
-      grupo: _personal.grupoDe(resp, hoja),
+      grupo: _personal.grupoDe(resp),
       involucradas: _personal.involucradas(resp).map((p) => p.nombre).toList(),
     );
 
@@ -31,20 +29,11 @@ void main() {
       expect(_p(resp: ['Anais Olivares', 'Mateo']).grupo, 'Mateo');
     });
     test('"Anais" no se confunde con "Ana"', () {
-      expect(_p(resp: ['Anais Olivares'], hoja: 'JOSS').grupo, 'Joss');
+      expect(_p(resp: ['Anais Olivares']).grupo, Personal.compartidas);
     });
-    test('sin nadie del personal manda la pestaña', () {
-      expect(_p(resp: ['Yordy'], hoja: 'JOSS').grupo, 'Joss');
-      expect(_p(resp: ['Yordy'], hoja: 'ANA').grupo, 'Ana');
-      expect(_p(resp: [], hoja: 'EQUIPO DINAMITA').grupo, Personal.compartidas);
-    });
-  });
-
-  group('Personal.hojaPara', () {
-    test('una persona va a su pestaña; varias, al equipo', () {
-      expect(_personal.hojaPara([Persona.mateo]), 'MATEO');
-      expect(_personal.hojaPara([const Persona('Ana')]), 'ANA');
-      expect(_personal.hojaPara([Persona.mateo, const Persona('Ana')]), 'EQUIPO DINAMITA');
+    test('sin nadie del personal es compartida', () {
+      expect(_p(resp: ['Yordy']).grupo, Personal.compartidas);
+      expect(_p(resp: []).grupo, Personal.compartidas);
     });
   });
 

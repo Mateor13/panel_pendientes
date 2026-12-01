@@ -29,7 +29,6 @@ class PendienteMapper {
             .toList()
         : <Comentario>[];
     final responsables = _textos(j['responsables']);
-    final hoja = '${j['hoja'] ?? ''}';
     return Pendiente(
       tarea: '${j['tarea'] ?? ''}',
       estado: '${j['estado'] ?? ''}',
@@ -40,8 +39,7 @@ class PendienteMapper {
       hora: '${j['hora'] ?? ''}',
       horaFin: '${j['horaFin'] ?? ''}',
       notas: '${j['notas'] ?? ''}',
-      hoja: hoja,
-      grupo: personal.grupoDe(responsables, hoja),
+      grupo: personal.grupoDe(responsables),
       involucradas: personal.involucradas(responsables).map((p) => p.nombre).toList(),
       checklist: checklist,
       etiquetas: _textos(j['etiquetas']),
@@ -62,17 +60,14 @@ class PendienteMapper {
         locales: _textos(valor['locales']),
       );
 
-  /// [listas]: las listas editables en su orden ("listas"); [protegidas]: estados que no se tocan.
-  /// Un Apps Script anterior no las manda: entonces se usan las de la pestaña de equipo.
-  static Configuracion configuracion(Map<String, dynamic> j, [Object? listas, Object? protegidas]) {
-    final hojas = <String, OpcionesHoja>{};
-    j.forEach((nombre, valor) {
-      if (valor is Map) hojas[nombre] = _opciones(valor);
-    });
+  /// [listas]: las listas editables en su orden; [protegidas]: estados que no se tocan.
+  /// Un Apps Script anterior no manda "listas": entonces se usa la primera de [config] (la del equipo si está).
+  static Configuracion configuracion(Map<String, dynamic> config, [Object? listas, Object? protegidas]) {
+    final anterior = config['EQUIPO DINAMITA'] ?? (config.isEmpty ? null : config.values.first);
+    final fuente = listas is Map ? listas : anterior;
     final fijos = _textos(protegidas);
     return Configuracion(
-      hojas,
-      listas: listas is Map ? _opciones(listas) : null,
+      listas: fuente is Map ? _opciones(fuente) : OpcionesHoja.vacias,
       protegidas: fijos.isEmpty ? Configuracion.estadosProtegidos : fijos,
     );
   }

@@ -7,39 +7,22 @@
  *   PENDIENTES   una fila por pendiente, con un id que no cambia aunque se renombre
  *   COMENTARIOS  una fila por comentario (id, tareaId, autor, fecha, texto)
  *   HISTORIAL    una fila por cambio anotado (tareaId, usuario, fecha, texto)
- * La primera vez, migrarDatos_ las llena con lo que había en las pestañas por persona (MATEO, JOSS,
- * EQUIPO DINAMITA…) y PANEL_EXTRA. Esas pestañas no se tocan: quedan como respaldo.
+ * A quién pertenece un pendiente lo dicen sus responsables (no hay pestañas por persona).
  */
 
-// Opciones con las que empezó el panel (las listas desplegables de la hoja). Solo sirven de punto de partida:
-// desde la app (Ajustes → Opciones de los pendientes) se agregan, renombran, ordenan y quitan.
-var LOCALES_BASE = ['GENERAL', 'LDU', 'IDV', 'AQUA', 'ISLA KONG', 'EVE1 (SIERRA)', 'EVE2 (SIERRA)', 'EVE3 (COSTA)', 'EVE4 (COSTA)', 'EVE5 (COSTA)'];
-var LOCALES_JOSS = LOCALES_BASE.concat(['TROPI BURGER', 'KFC']);
-
-var PESTANAS_BASE = {
-  'MATEO': {
-    estados: ['No iniciada', 'En curso', 'Bloqueada', 'Completada'],
-    prioridades: ['Alta', 'Medio', 'Bajo'],
-    locales: LOCALES_BASE
-  },
-  'JOSS': {
-    estados: ['No iniciada', 'En curso', 'Bloqueada', 'Completada', 'AGENDADO'],
-    prioridades: ['Alta', 'Medio', 'Bajo', 'Próximo año'],
-    locales: LOCALES_JOSS
-  },
-  'EQUIPO DINAMITA': {
-    estados: ['No iniciada', 'En curso', 'Bloqueada', 'Completada', 'AGENDADO'],
-    prioridades: ['Alta', 'Medio', 'Bajo', 'Próximo año'],
-    locales: LOCALES_JOSS
-  }
+// Opciones con las que empezó el panel. Solo sirven de punto de partida: desde la app
+// (Ajustes → Opciones de los pendientes) se agregan, renombran, ordenan y quitan.
+var OPCIONES_INICIALES = {
+  estados: ['No iniciada', 'En curso', 'Bloqueada', 'Completada', 'AGENDADO'],
+  prioridades: ['Alta', 'Medio', 'Bajo', 'Próximo año'],
+  locales: ['GENERAL', 'LDU', 'IDV', 'AQUA', 'ISLA KONG', 'EVE1 (SIERRA)', 'EVE2 (SIERRA)', 'EVE3 (COSTA)', 'EVE4 (COSTA)',
+    'EVE5 (COSTA)', 'TROPI BURGER', 'KFC']
 };
 
 // ---------- Personal (lista editable) ----------
-// Mateo y Joss son fijos. El "grupo" de cada pendiente (columna hoja) es el de su responsable del personal,
-// EQUIPO DINAMITA si son varios. Ya no se crean pestañas por persona.
+// Mateo y Joss son fijos. Un pendiente es de las personas del personal que figuran como responsables.
 var CLAVE_PERSONAL = 'panel_personal_v1';
 var BASE_PERSONAL = ['Mateo', 'Joss'];
-var HOJA_EQUIPO = 'EQUIPO DINAMITA';
 
 function normNombre_(s) {
   var t = String(s == null ? '' : s);
@@ -56,8 +39,6 @@ function personasExtra_() {
 
 function personal_() { return BASE_PERSONAL.concat(personasExtra_()); }
 
-function tabDe_(nombre) { return nombre === 'Mateo' ? 'MATEO' : (nombre === 'Joss' ? 'JOSS' : String(nombre).toUpperCase()); }
-
 // "Mateo Torres" y "Mateo" cuentan como Mateo; "Anais" no cuenta como "Ana".
 function coincideNombre_(responsable, persona) {
   var r = normNombre_(responsable), q = normNombre_(persona);
@@ -66,13 +47,6 @@ function coincideNombre_(responsable, persona) {
 
 function personasDe_(responsables) {
   return personal_().filter(function (p) { return (responsables || []).some(function (r) { return coincideNombre_(r, p); }); });
-}
-
-// Una sola persona del personal -> su grupo; dos o más -> equipo; ninguna -> MATEO.
-function hojaPara_(responsables) {
-  var ps = personasDe_(responsables);
-  if (ps.length >= 2) return HOJA_EQUIPO;
-  return ps.length === 1 ? tabDe_(ps[0]) : 'MATEO';
 }
 
 /** Agrega una persona y guarda su correo (opcional). p = {nombre, correo?} */
@@ -92,13 +66,12 @@ function agregarPersona(p) {
   var extra = personasExtra_();
   extra.push(nombre);
   PropertiesService.getScriptProperties().setProperty(CLAVE_PERSONAL, JSON.stringify(extra));
-  PESTANAS = construirPestanas_();
   if (correo) {
     var a = leerAjustes_();
     a.correos[nombre] = correo;
     PropertiesService.getScriptProperties().setProperty(CLAVE_AJUSTES, JSON.stringify(a));
   }
-  return {personal: personal_(), hoja: tabDe_(nombre)};
+  return {personal: personal_()};
 }
 
 /** Quita a una persona agregada (Mateo y Joss no se pueden quitar). Sus pendientes no se tocan. */
@@ -107,13 +80,12 @@ function quitarPersona(nombre) {
   var extra = personasExtra_();
   if (extra.indexOf(nombre) < 0) throw new Error('Esa persona no se puede quitar.');
   PropertiesService.getScriptProperties().setProperty(CLAVE_PERSONAL, JSON.stringify(extra.filter(function (n) { return n !== nombre; })));
-  PESTANAS = construirPestanas_();
-  return {personal: personal_(), hoja: tabDe_(nombre)};
+  return {personal: personal_()};
 }
 
 // ---------- Opciones de los pendientes (estados, prioridades y locales) ----------
 // Una sola lista de cada tipo, editable desde la app. Se guarda en las propiedades del script; mientras
-// nadie la cambie, sale de PESTANAS_BASE y de lo agregado con la versión anterior.
+// nadie la cambie, sale de OPCIONES_INICIALES y de lo agregado con la versión anterior.
 var CLAVE_LISTAS = 'panel_opciones_v2';
 var CLAVE_OPCIONES = 'panel_opciones_v1';   // versión anterior: solo las agregadas
 var TIPOS_OPCION = ['estados', 'prioridades', 'locales'];
@@ -148,42 +120,23 @@ function listas_() {
   } else {
     var antes = leerJson_(CLAVE_OPCIONES, {});
     TIPOS_OPCION.forEach(function (t) {
-      r[t] = unirSinRepetir_(PESTANAS_BASE[HOJA_EQUIPO][t], PESTANAS_BASE.MATEO[t], PESTANAS_BASE.JOSS[t], textos_(antes[t]));
+      r[t] = unirSinRepetir_(OPCIONES_INICIALES[t], textos_(antes[t]));
     });
   }
   r.estados = unirSinRepetir_(r.estados, ESTADOS_PROTEGIDOS);   // nunca faltan
   return r;
 }
 
-// La app agrupa por "pestaña" (MATEO, JOSS, EQUIPO DINAMITA, cada persona agregada); todas con las mismas listas.
-function construirPestanas_() {
-  var o = {}, l = listas_();
-  var copia = function () { return {estados: l.estados.slice(), prioridades: l.prioridades.slice(), locales: l.locales.slice()}; };
-  Object.keys(PESTANAS_BASE).forEach(function (k) { o[k] = copia(); });
-  personasExtra_().forEach(function (n) { o[tabDe_(n)] = copia(); });
-  return o;
-}
-var PESTANAS = construirPestanas_();
-
-// Orden de las pestañas anteriores (para migrar): equipo, Mateo, Joss y luego el resto.
-function ordenPestanas_() {
-  return [HOJA_EQUIPO].concat(Object.keys(PESTANAS).filter(function (k) { return k !== HOJA_EQUIPO; }));
-}
-
-// Para la app 1.3.2 y anteriores, que solo quitaban lo "agregado": lo que no viene de la hoja original.
-function opcionesExtra_() {
-  var l = listas_(), r = {};
-  TIPOS_OPCION.forEach(function (t) {
-    var base = unirSinRepetir_(PESTANAS_BASE[HOJA_EQUIPO][t], PESTANAS_BASE.MATEO[t], PESTANAS_BASE.JOSS[t]).map(clave_);
-    r[t] = l[t].filter(function (x) { return base.indexOf(clave_(x)) < 0; });
-  });
-  return r;
-}
 
 function limpiarOpcion_(x) {
   var v = limpiar_(x, 30);
   if (v && (/^[=+\-@]/.test(v) || /,/.test(v))) throw new Error('«' + v + '» no puede empezar con = + - @ ni llevar comas.');
   return v;
+}
+
+// Las apps 1.4.1 y anteriores leen las opciones de "config" (una entrada por pestaña): se les manda una sola.
+function configAnterior_(listas) {
+  return {todas: listas};
 }
 
 /**
@@ -214,8 +167,7 @@ function guardarListas(o) {
   return conLock_(function () {
     var cambiados = renombres.length ? renombrarEnPendientes_(renombres) : 0;
     PropertiesService.getScriptProperties().setProperty(CLAVE_LISTAS, JSON.stringify(r));
-    PESTANAS = construirPestanas_();
-    return {config: PESTANAS, listas: r, protegidas: ESTADOS_PROTEGIDOS, pendientesCambiados: cambiados, avisos: []};
+    return {config: configAnterior_(r), listas: r, protegidas: ESTADOS_PROTEGIDOS, pendientesCambiados: cambiados};
   });
 }
 
@@ -244,22 +196,6 @@ function renombrarEnPendientes_(renombres) {
   });
   if (cambiados) { rango.setNumberFormat('@'); rango.setValues(valores.map(function (f) { return f.map(texto_); })); }
   return cambiados;
-}
-
-/**
- * Versión anterior (app 1.3.2): o = {estados, prioridades, locales} con solo las opciones "agregadas".
- * Se conservan las de la hoja original y las agregadas pasan a ser las que manda la app.
- */
-function guardarOpciones(o) {
-  o = o || {};
-  var l = listas_(), extra = opcionesExtra_(), nuevas = {};
-  TIPOS_OPCION.forEach(function (t) {
-    var quiere = textos_(o[t]).map(clave_);
-    nuevas[t] = l[t].filter(function (x) { return extra[t].map(clave_).indexOf(clave_(x)) < 0 || quiere.indexOf(clave_(x)) >= 0; })
-      .concat(textos_(o[t]));
-  });
-  var res = guardarListas(nuevas);
-  return {config: res.config, opcionesExtra: opcionesExtra_()};
 }
 
 // ---------- Utilidades ----------
@@ -442,7 +378,7 @@ var HOJA_DATOS = 'PENDIENTES';
 var HOJA_COMENTARIOS = 'COMENTARIOS';
 var HOJA_HISTORIAL = 'HISTORIAL';
 var COLUMNAS = ['id', 'tarea', 'estado', 'prioridad', 'responsables', 'locales', 'fecha', 'hora', 'horaFin', 'inicio',
-  'repite', 'notas', 'etiquetas', 'checklist', 'bloqueo', 'hoja', 'creado', 'actualizado'];
+  'repite', 'notas', 'etiquetas', 'checklist', 'bloqueo', 'creado', 'actualizado'];
 var COL = {};
 COLUMNAS.forEach(function (c, i) { COL[c] = i; });
 var COLS_COMENTARIOS = ['id', 'tareaId', 'autor', 'fecha', 'texto'];
@@ -495,7 +431,7 @@ function filaATarea_(f) {
     locales: nombres_(g('locales')).join(', '), fecha: fecha ? isoDe_(fecha) : '', hora: horaNorm_(g('hora')),
     horaFin: horaNorm_(g('horaFin')), inicio: ini ? isoDe_(ini) : '', repite: RECS.indexOf(g('repite')) >= 0 ? g('repite') : '',
     notas: texto_(f[COL.notas]), tags: limpiarTags_(nombres_(g('etiquetas'))), c: limpiarLista_(listaDeCelda_(g('checklist'))),
-    blq: limpiarBloqueo_(json_(g('bloqueo'), null)), hoja: g('hoja') || 'MATEO', creado: g('creado'), actualizado: g('actualizado')
+    blq: limpiarBloqueo_(json_(g('bloqueo'), null)), creado: g('creado'), actualizado: g('actualizado')
   };
 }
 
@@ -507,7 +443,7 @@ function tareaAFila_(t) {
   f[COL.hora] = t.hora; f[COL.horaFin] = t.horaFin; f[COL.inicio] = t.inicio; f[COL.repite] = t.repite;
   f[COL.notas] = seguro_(t.notas); f[COL.etiquetas] = t.tags.join(', ');
   f[COL.checklist] = t.c.length ? JSON.stringify(t.c) : ''; f[COL.bloqueo] = t.blq ? JSON.stringify(t.blq) : '';
-  f[COL.hoja] = t.hoja; f[COL.creado] = t.creado; f[COL.actualizado] = t.actualizado;
+  f[COL.creado] = t.creado; f[COL.actualizado] = t.actualizado;
   return f.map(function (x) { return x == null ? '' : String(x); });
 }
 
@@ -567,99 +503,59 @@ function anotar_(tareaId, usuario, textos, cuando) {
 function tareaJson_(t, comentarios) {
   return {
     id: t.id, tarea: t.tarea, estado: t.estado, responsables: t.resp, prioridad: t.prioridad, local: t.locales,
-    fecha: t.fecha, hora: t.hora, horaFin: t.horaFin, notas: t.notas, hoja: t.hoja,
+    fecha: t.fecha, hora: t.hora, horaFin: t.horaFin, notas: t.notas,
     checklist: t.c, etiquetas: t.tags, comentarios: comentarios || [],
     ultimoCambio: String(t.actualizado || '').slice(0, 10),
     bloqueo: t.blq ? {m: t.blq.m || '', q: t.blq.q || '', d: t.blq.d || ''} : null
   };
 }
 
-// ---------- Migración desde las pestañas por persona ----------
-// Se hace sola la primera vez que llega una petición y aún no existe PENDIENTES. No borra ni cambia nada
-// de lo anterior. Si una tarea estaba en varias pestañas, queda una (la primera en orden equipo, Mateo, Joss…),
-// igual que la mostraba el panel.
-var HOJA_EXTRA = 'PANEL_EXTRA';
-var CLAVE_MIGRACION = 'panel_migracion_v1';
+// ---------- Versión del formato de PENDIENTES ----------
+// Versión 2: sin la columna "hoja" (la pestaña de origen). Al pasar a la 2, los pendientes sin nadie del
+// personal entre sus responsables reciben a la persona de su pestaña, para que sigan siendo suyos.
+var CLAVE_ESQUEMA = 'panel_esquema';
+var ESQUEMA = 2;
 
 function asegurarDatos_() {
-  var ss = SpreadsheetApp.getActiveSpreadsheet();
-  if (ss.getSheetByName(HOJA_DATOS)) return null;
+  var props = PropertiesService.getScriptProperties();
+  if (Number(props.getProperty(CLAVE_ESQUEMA)) >= ESQUEMA) return null;
   return conLock_(function () {
-    if (ss.getSheetByName(HOJA_DATOS)) return null;   // otra petición migró mientras esperábamos
-    return migrarDatos_();
+    if (Number(props.getProperty(CLAVE_ESQUEMA)) >= ESQUEMA) return null;   // otra petición lo hizo
+    var r = quitarColumnaHoja_();
+    hojaPlana_(HOJA_COMENTARIOS, COLS_COMENTARIOS);
+    hojaPlana_(HOJA_HISTORIAL, COLS_HISTORIAL);
+    props.setProperty(CLAVE_ESQUEMA, String(ESQUEMA));
+    return r;
   });
 }
 
-function leerExtrasAnteriores_() {
-  var out = {}, sh = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(HOJA_EXTRA);
-  if (!sh || sh.getLastRow() < 2) return out;
-  sh.getRange(2, 1, sh.getLastRow() - 1, 5).getDisplayValues().forEach(function (f) {
-    var k = clave_(f[0]);
-    if (!k) return;
-    var d = json_(f[4], {}) || {};
-    out[k] = {
-      h: horaNorm_(f[2]), c: limpiarLista_(listaDeCelda_(f[3])), hf: horaNorm_(d.hf),
-      ini: /^\d{4}-\d{2}-\d{2}$/.test(String(d.ini || '')) ? String(d.ini) : '', rec: RECS.indexOf(d.rec) >= 0 ? d.rec : '',
-      tags: limpiarTags_(d.tags), blq: limpiarBloqueo_(d.blq),
-      com: Array.isArray(d.com) ? d.com : [], his: Array.isArray(d.his) ? d.his : []
-    };
-  });
-  return out;
+// Dueño de cada pestaña anterior: MATEO -> Mateo, EQUIPO DINAMITA -> todo el personal base, etc.
+function duenosDePestana_(pestana) {
+  var p = String(pestana || '').trim().toUpperCase();
+  if (p === 'EQUIPO DINAMITA') return BASE_PERSONAL.slice();
+  return personal_().filter(function (n) { return n.toUpperCase() === p; });
 }
 
-function migrarDatos_() {
-  var ss = SpreadsheetApp.getActiveSpreadsheet(), byName = {}, ex = leerExtrasAnteriores_();
-  ss.getSheets().forEach(function (sh) { byName[sh.getName().trim().toUpperCase()] = sh; });
-  var vistos = {}, filas = [], coms = [], his = [], duplicadas = 0, ahora = ahoraTxt_();
-  ordenPestanas_().forEach(function (n) {
-    var sh = byName[n];
-    if (!sh || sh.getLastRow() < 2) return;
-    sh.getRange(2, 1, sh.getLastRow() - 1, 8).getDisplayValues().forEach(function (f) {
-      var nombre = limpiar_(f[0], 200), k = clave_(nombre);
-      if (!k) return;
-      if (vistos[k]) { duplicadas++; return; }
-      vistos[k] = 1;
-      var e = ex[k] || {com: [], his: [], c: [], tags: []}, id = nuevoId_(), fecha = parseTexto_(f[6]);
-      var historial = e.his.filter(function (h) { return h && h.x; });
-      filas.push(tareaAFila_({
-        id: id, tarea: nombre, estado: limpiar_(f[1], 40), prioridad: limpiar_(f[4], 40), resp: nombres_(f[2]),
-        locales: nombres_(f[5]).join(', '), fecha: fecha ? isoDe_(fecha) : '', hora: e.h || '', horaFin: e.hf || '',
-        inicio: e.ini || '', repite: e.rec || '', notas: limpiarNotas_(f[7]), tags: e.tags || [], c: e.c || [], blq: e.blq || null,
-        hoja: n, creado: historial.length ? String(historial[0].f || '') : '',
-        actualizado: historial.length ? String(historial[historial.length - 1].f || '') : ''
-      }));
-      e.com.forEach(function (x) {
-        var t = limpiar_(x && x.t, MAX_COMENTARIO);
-        if (t) coms.push([nuevoId_(), id, limpiar_(x.u, 20), limpiar_(x.f, 16), seguro_(t)]);
-      });
-      historial.forEach(function (x) { his.push([id, limpiar_(x.u, 20), limpiar_(x.f, 16), seguro_(limpiar_(x.x, 200))]); });
+function quitarColumnaHoja_() {
+  var sh = hojaPlana_(HOJA_DATOS, COLUMNAS.slice(0, COL.creado).concat(['hoja'], COLUMNAS.slice(COL.creado)));
+  var ancho = sh.getLastColumn(), n = sh.getLastRow();
+  var encabezado = sh.getRange(1, 1, 1, ancho).getValues()[0].map(texto_);
+  var iHoja = encabezado.indexOf('hoja'), iResp = encabezado.indexOf('responsables'), asignados = 0;
+  if (iHoja < 0) return {asignados: 0};
+  if (n >= 2 && iResp >= 0) {
+    var rango = sh.getRange(2, 1, n - 1, ancho), filas = rango.getValues();
+    filas.forEach(function (f) {
+      var resp = nombres_(texto_(f[iResp]));
+      if (!texto_(f[1]).trim() || personasDe_(resp).length) return;
+      var duenos = duenosDePestana_(texto_(f[iHoja]));
+      if (!duenos.length) return;
+      f[iResp] = seguro_(resp.concat(duenos).join(', '));
+      asignados++;
     });
-  });
-  var creadas = [];
-  try {
-    var datos = hojaPlana_(HOJA_DATOS, COLUMNAS); creadas.push(datos);
-    var hc = hojaPlana_(HOJA_COMENTARIOS, COLS_COMENTARIOS); creadas.push(hc);
-    var hh = hojaPlana_(HOJA_HISTORIAL, COLS_HISTORIAL); creadas.push(hh);
-    escribirFilas_(datos, 2, filas);
-    escribirFilas_(hc, 2, coms);
-    escribirFilas_(hh, 2, his);
-    SpreadsheetApp.flush();
-  } catch (err) {
-    // A medias no sirve: se borran las pestañas nuevas y se vuelve a intentar en la próxima petición.
-    creadas.forEach(function (sh) { try { ss.deleteSheet(sh); } catch (e) { /* ya no está */ } });
-    throw new Error('No pude pasar los datos al formato nuevo: ' + err.message);
+    if (asignados) { rango.setNumberFormat('@'); rango.setValues(filas.map(function (f) { return f.map(function (x) { return String(x == null ? '' : x); }); })); }
   }
-  var res = {fecha: ahora, pendientes: filas.length, comentarios: coms.length, historial: his.length, duplicadas: duplicadas};
-  PropertiesService.getScriptProperties().setProperty(CLAVE_MIGRACION, JSON.stringify(res));
-  return res;
-}
-
-// Para ejecutar a mano desde el editor si se quiere repetir la migración: borra antes PENDIENTES,
-// COMENTARIOS e HISTORIAL (¡se pierde lo hecho desde la migración anterior!) y luego ejecuta esto.
-function migrarDatos() {
-  var r = asegurarDatos_();
-  Logger.log(r ? JSON.stringify(r) : 'Ya existe la pestaña ' + HOJA_DATOS + ': no se migró nada.');
-  return r;
+  sh.deleteColumn(iHoja + 1);
+  return {asignados: asignados};
 }
 
 // ---------- Pendientes ----------
@@ -706,11 +602,11 @@ function agregarPendiente(p) {
       locales: (p.locales || []).filter(function (x) { return l.locales.indexOf(x) >= 0; }).join(', '),
       fecha: fecha, hora: hora, horaFin: horaFin, inicio: inicio, repite: p.repite || '', notas: limpiarNotas_(p.notas),
       tags: limpiarTags_(p.etiquetas), c: limpiarLista_(p.checklist),
-      blq: estado === 'Bloqueada' ? limpiarBloqueo_(p.bloqueo) : null, hoja: p.hoja || hojaPara_(resp), creado: ahora, actualizado: ahora
+      blq: estado === 'Bloqueada' ? limpiarBloqueo_(p.bloqueo) : null, creado: ahora, actualizado: ahora
     };
     agregarFilas_(datos.sh, [tareaAFila_(t)]);
     anotar_(t.id, actor, ['Creó el pendiente'], ahora);
-    return {hoja: t.hoja, id: t.id, pendiente: tareaJson_(t, [])};
+    return {id: t.id, pendiente: tareaJson_(t, [])};
   });
 }
 
@@ -757,7 +653,7 @@ function actualizarPendiente(p) {
     if (nuevoNombre !== null) t.tarea = nuevoNombre;
     if ('estado' in c) t.estado = c.estado;
     if ('prioridad' in c) t.prioridad = c.prioridad;
-    if (resp) { t.resp = resp; t.hoja = hojaPara_(resp); }
+    if (resp) t.resp = resp;
     if ('locales' in c) t.locales = (c.locales || []).filter(function (x) { return l.locales.indexOf(x) >= 0; }).join(', ');
     if (fechaNueva !== null) t.fecha = fechaNueva;
     if ('notas' in c) t.notas = limpiarNotas_(c.notas);
@@ -801,7 +697,7 @@ function actualizarPendiente(p) {
     t.actualizado = ahora;
     escribirFilas_(datos.sh, t.fila, [tareaAFila_(t)]);
     anotar_(t.id, actor, anota, ahora);
-    var res = {hojas: [t.hoja], avisos: [], pendiente: tareaJson_(t, leerComentarios_()[t.id])};
+    var res = {pendiente: tareaJson_(t, leerComentarios_()[t.id])};
     if (reprogramada) res.reprogramada = reprogramada;
     return res;
   });
@@ -914,12 +810,11 @@ function guardarAjustes(a) {
 
 function abierta_(t) { return !!t.estado && t.estado.toLowerCase() !== 'completada'; }
 
-// ¿La tarea es de esa persona? Si hay varias del personal, cuenta para todas; si no hay ninguna, por grupo.
+// ¿La tarea es de esa persona? Cuenta para cada persona del personal que sea responsable; si no hay
+// ninguna del personal, para todos.
 function involucra_(t, quien) {
   var ps = personasDe_(t.resp);
-  if (ps.length) return ps.indexOf(quien) >= 0;
-  if (t.hoja === HOJA_EQUIPO) return true;
-  return t.hoja === tabDe_(quien);
+  return ps.length ? ps.indexOf(quien) >= 0 : true;
 }
 
 function hoyLocal_() { var d = new Date(); return new Date(d.getFullYear(), d.getMonth(), d.getDate()); }
@@ -1002,7 +897,7 @@ function resumenSemanal_(forzar) {
 // 1) Ejecuta UNA VEZ crearTokenApi() desde el editor y copia el token del registro (Ver > Registros).
 // 2) Implementar > Nueva versión. El enlace /exec recibe POST con JSON:
 //    {"token":"...","accion":"leer" | "agregar" | "actualizar" | "actualizarVarios" | "comentar" | "agregarPersona" |
-//     "quitarPersona" | "guardarListas" | "guardarOpciones" | "leerAjustes" | "guardarAjustes" | "enviarResumenSemanal", "datos":{...}}
+//     "quitarPersona" | "guardarListas" | "leerAjustes" | "guardarAjustes" | "enviarResumenSemanal", "datos":{...}}
 var CLAVE_TOKEN_API = 'panel_api_token_v1';
 
 function crearTokenApi() {
@@ -1028,8 +923,8 @@ function tokenOk_(recibido) {
 function apiLeer_() {
   var coms = leerComentarios_();
   var tareas = leerPendientes_().tareas.map(function (t) { return tareaJson_(t, coms[t.id]); });
-  return {tareas: tareas, config: PESTANAS, listas: listas_(), protegidas: ESTADOS_PROTEGIDOS, opcionesExtra: opcionesExtra_(),
-    personal: personal_(), hora: ahoraTxt_()};
+  var l = listas_();
+  return {tareas: tareas, config: configAnterior_(l), listas: l, protegidas: ESTADOS_PROTEGIDOS, personal: personal_(), hora: ahoraTxt_()};
 }
 
 function doPost(e) {
@@ -1047,7 +942,6 @@ function doPost(e) {
       case 'comentar': r = agregarComentario(d); break;
       case 'agregarPersona': r = agregarPersona(d); break;
       case 'quitarPersona': r = quitarPersona(d.nombre); break;
-      case 'guardarOpciones': r = guardarOpciones(d); break;
       case 'guardarListas': r = guardarListas(d); break;
       case 'leerAjustes': r = {ajustes: leerAjustes_(), personal: personal_()}; break;
       case 'guardarAjustes': r = {ajustes: guardarAjustes(d), personal: personal_()}; break;

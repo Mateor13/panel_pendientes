@@ -12,14 +12,13 @@ En la hoja de cálculo, tres pestañas planas (como un CSV: solo texto, sin form
 
 | Pestaña | Una fila por | Columnas |
 |---|---|---|
-| `PENDIENTES` | pendiente | id, tarea, estado, prioridad, responsables, locales, fecha (`yyyy-mm-dd`), hora, horaFin, inicio, repite, notas, etiquetas, checklist (JSON), bloqueo (JSON), hoja (grupo), creado, actualizado |
+| `PENDIENTES` | pendiente | id, tarea, estado, prioridad, responsables, locales, fecha (`yyyy-mm-dd`), hora, horaFin, inicio, repite, notas, etiquetas, checklist (JSON), bloqueo (JSON), creado, actualizado |
 | `COMENTARIOS` | comentario | id, tareaId, autor, fecha, texto |
 | `HISTORIAL` | cambio anotado | tareaId, usuario, fecha, texto |
 
 Cada pendiente tiene un `id` que no cambia al renombrarlo; comentarios e historial van por ese `id`. Las reglas
-(opciones válidas, nombres únicos, horas) las aplica el Apps Script. La primera petición con esta versión pasa los
-datos de las pestañas anteriores (MATEO, JOSS, EQUIPO DINAMITA, PANEL_EXTRA) a las nuevas; las anteriores no se tocan
-y quedan como respaldo. Pruebas sin Google: `node --test app-script/api.test.mjs` (hoja simulada en memoria).
+(opciones válidas, nombres únicos, horas) las aplica el Apps Script. No hay pestañas por persona: un pendiente es de
+quienes figuran como responsables. Pruebas sin Google: `node --test app-script/api.test.mjs` (hoja simulada en memoria).
 
 ## Puesta en marcha
 
@@ -102,7 +101,7 @@ Android: `flutter_secure_storage` necesita `minSdkVersion 23` en `android/app/bu
 
 La lista de personas la manda el panel. Desde **Ajustes → Personal** se agrega a alguien (aparece con su color en filtros,
 calendario y formulario) o se le quita. Mateo y Joss no se pueden
-quitar. Reglas: dos o más personas del personal en un pendiente = «Compartidas»; una sola = es suya; ninguna = según su grupo (columna `hoja`).
+quitar. Reglas: dos o más personas del personal en un pendiente = «Compartidas»; una sola = es suya; ninguna = «Compartidas».
 
 ## Filtros
 

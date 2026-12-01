@@ -49,10 +49,9 @@ class _Lento
     lecturas++;
     return Panel(
       pendientes: [pendienteDe('Pagar luz'), pendienteDe('Montaje')],
-      configuracion: const Configuracion({
-        'MATEO': OpcionesHoja(
-            estados: ['No iniciada', 'En curso', 'Completada'], prioridades: ['Alta', 'Medio'], locales: []),
-      }),
+      configuracion: const Configuracion(
+          listas: OpcionesHoja(
+              estados: ['No iniciada', 'En curso', 'Completada'], prioridades: ['Alta', 'Medio'], locales: [])),
     );
   }
 

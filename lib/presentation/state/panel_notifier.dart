@@ -199,8 +199,8 @@ class PanelNotifier extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// Aplica los mismos cambios a todo lo seleccionado. Omite lo que la pestaña del pendiente no admite
-  /// (por ejemplo un estado que no existe ahí). Devuelve un resumen para mostrar.
+  /// Aplica los mismos cambios a todo lo seleccionado. Omite lo que ya no es una opción válida
+  /// (por ejemplo un estado que se quitó en Ajustes). Devuelve un resumen para mostrar.
   Future<String> aplicarLote(CambiosPendiente cambios) async {
     final actor = await _actor();
     final config = _panel?.configuracion;
@@ -209,7 +209,7 @@ class PanelNotifier extends ChangeNotifier {
     for (final tarea in _seleccion.toList()) {
       final p = actual(tarea);
       if (p == null) continue;
-      final op = config == null ? null : (config.hojas[p.hoja] ?? config.opciones);
+      final op = config?.opciones;
       if (op != null &&
           ((cambios.estado != null && !op.estados.contains(cambios.estado)) ||
               (cambios.prioridad != null && !op.prioridades.contains(cambios.prioridad)))) {
@@ -238,7 +238,7 @@ class PanelNotifier extends ChangeNotifier {
     _seleccion.clear();
     await cargar();
     return '$hechos actualizados'
-        '${omitidos > 0 ? ', $omitidos omitidos (su pestaña no admite ese valor)' : ''}'
+        '${omitidos > 0 ? ', $omitidos omitidos (ese valor ya no es una opción)' : ''}'
         '${fallos > 0 ? ', $fallos con error' : ''}.';
   }
 

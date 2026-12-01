@@ -41,7 +41,7 @@ class _AjustesPageState extends State<AjustesPage> {
 
   Future<void> _agregarPersona() async {
     final panel = context.read<PanelNotifier>();
-    setState(() => _mensajePersonal = 'Creando su pestaña…');
+    setState(() => _mensajePersonal = 'Agregando…');
     final error = await panel.agregarPersona(_nombreNuevo.text, _correoNuevo.text);
     if (!mounted) return;
     setState(() {
@@ -63,7 +63,7 @@ class _AjustesPageState extends State<AjustesPage> {
     if (!mounted) return;
     setState(() {
       _porQuitar = null;
-      _mensajePersonal = error ?? 'Se quitó a ${p.nombre}. Su pestaña sigue en la hoja.';
+      _mensajePersonal = error ?? 'Se quitó a ${p.nombre}. Sus pendientes no cambian.';
     });
   }
 
@@ -131,7 +131,7 @@ class _AjustesPageState extends State<AjustesPage> {
     final equipo = _Tarjeta(
       icono: Icons.groups_2_outlined,
       titulo: 'Personal',
-      subtitulo: 'Cada persona nueva tiene su propia pestaña en la hoja y su color en el calendario.',
+      subtitulo: 'Cada persona tiene su color en el calendario y sus pendientes son los que tiene como responsable.',
       children: [
         for (final p in personas)
           ListTile(

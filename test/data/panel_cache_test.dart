@@ -60,7 +60,6 @@ void main() {
         'tarea': 'Uno',
         'estado': 'En curso',
         'responsables': ['Mateo'],
-        'hoja': 'MATEO',
         'ultimoCambio': '2026-11-05',
         'bloqueo': {'m': 'x', 'q': 'Joss', 'd': 'Dos'}
       },

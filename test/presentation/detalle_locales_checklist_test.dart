@@ -47,11 +47,8 @@ class _Falso
   @override
   Future<Panel> obtenerPanel() async => Panel(
         pendientes: pendientes,
-        configuracion: const Configuracion({
-          'MATEO': OpcionesHoja(estados: ['En proceso'], prioridades: ['Medio'], locales: ['IDV', 'AQUA', 'LDU']),
-          'EQUIPO DINAMITA':
-              OpcionesHoja(estados: ['En proceso'], prioridades: ['Medio'], locales: ['IDV', 'AQUA', 'LDU']),
-        }),
+        configuracion: const Configuracion(
+            listas: OpcionesHoja(estados: ['En proceso'], prioridades: ['Medio'], locales: ['IDV', 'AQUA', 'LDU'])),
       );
 
   @override
@@ -113,7 +110,6 @@ Pendiente _pendiente(String tarea) => const Pendiente(
       hora: '',
       horaFin: '',
       notas: '',
-      hoja: 'MATEO',
       grupo: 'Mateo',
       involucradas: ['Mateo'],
     );

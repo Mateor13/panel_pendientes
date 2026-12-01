@@ -12,13 +12,12 @@ String _norm(String s) {
   return b.toString().replaceAll(RegExp(r'\s+'), ' ').trim();
 }
 
-/// Lista de personas y las reglas que dependen de ella (a quién pertenece un pendiente, en qué hoja va).
+/// Lista de personas y las reglas que dependen de ella (a quién pertenece un pendiente).
 class Personal {
   const Personal(this.personas);
 
   static const base = Personal(Persona.base);
   static const compartidas = 'Compartidas';
-  static const hojaEquipo = 'EQUIPO DINAMITA';
 
   final List<Persona> personas;
 
@@ -46,27 +45,10 @@ class Personal {
     return out;
   }
 
-  String tabDe(Persona p) {
-    if (p == Persona.mateo) return 'MATEO';
-    if (p == Persona.joss) return 'JOSS';
-    return p.nombre.toUpperCase();
-  }
-
-  /// Dos o más del personal juntas = Compartidas. Una sola = de ella. Ninguna: por la pestaña de origen.
-  String grupoDe(List<String> responsables, String hoja) {
+  /// Una sola persona del personal entre los responsables = es suya. Dos o más, o ninguna = Compartidas.
+  String grupoDe(List<String> responsables) {
     final ps = involucradas(responsables);
-    if (ps.length >= 2) return compartidas;
-    if (ps.length == 1) return ps.first.nombre;
-    for (final p in personas) {
-      if (tabDe(p) == hoja.toUpperCase()) return p.nombre;
-    }
-    return compartidas;
-  }
-
-  /// Hoja donde se guarda un pendiente nuevo.
-  String hojaPara(List<Persona> responsables) {
-    if (responsables.length >= 2) return hojaEquipo;
-    return responsables.length == 1 ? tabDe(responsables.first) : 'MATEO';
+    return ps.length == 1 ? ps.first.nombre : compartidas;
   }
 
   /// Posición de la persona (para elegir su color); -1 si no está.

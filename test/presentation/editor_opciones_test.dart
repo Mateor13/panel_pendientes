@@ -52,7 +52,7 @@ class _Falso
   @override
   Future<Panel> obtenerPanel() async => Panel(
         pendientes: [pendienteDe('Pagar luz', prioridad: 'Medio'), pendienteDe('Montaje', prioridad: 'Medio')],
-        configuracion: Configuracion({'EQUIPO DINAMITA': listas}, listas: listas),
+        configuracion: Configuracion(listas: listas),
       );
 
   /// Simula el Apps Script anterior, que no conoce la acción.

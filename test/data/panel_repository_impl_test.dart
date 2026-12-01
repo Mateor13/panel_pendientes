@@ -98,7 +98,7 @@ void main() {
     );
     expect(remoto.ultimoAgregar!['tarea'], 'Pagar luz');
     expect(remoto.ultimoAgregar!['fecha'], '2026-12-02');
-    expect(remoto.ultimoAgregar!.containsKey('hoja'), isFalse); // la hoja la decide el panel
+    expect(remoto.ultimoAgregar!.containsKey('hoja'), isFalse);
     expect(remoto.ultimoAgregar!['actor'], 'Mateo');
   });
 
@@ -177,7 +177,6 @@ void main() {
           'hora': '',
           'horaFin': '',
           'notas': '',
-          'hoja': 'EQUIPO DINAMITA',
         },
       };
     final repo = PanelRepositoryImpl(remoto);

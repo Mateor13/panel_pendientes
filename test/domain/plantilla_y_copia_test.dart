@@ -55,7 +55,6 @@ void main() {
         hora: '09:30',
         horaFin: '',
         notas: 'nota',
-        hoja: 'MATEO',
         grupo: 'Mateo',
         etiquetas: original.etiquetas,
         checklist: const [ChecklistItem(texto: 'Contar', hecho: true)],

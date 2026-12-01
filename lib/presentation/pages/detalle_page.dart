@@ -320,7 +320,7 @@ class _Propiedades extends StatelessWidget {
     final p = pendiente;
     final estado = context.watch<PanelNotifier>();
     final config = estado.panel?.configuracion;
-    final opciones = config?.hojas[p.hoja] ?? config?.opciones;
+    final opciones = config?.opciones;
     final estados = opciones?.estados ?? const <String>[];
     final prioridades = opciones?.prioridades ?? const <String>[];
     final esquema = Theme.of(context).colorScheme;
@@ -533,11 +533,6 @@ class _Propiedades extends StatelessWidget {
               lapiz(),
             ],
           ),
-        ),
-        _Propiedad(
-          icono: Icons.folder_open_outlined,
-          nombre: 'Pestaña',
-          valor: Text(p.hoja, style: TextStyle(color: esquema.onSurfaceVariant)),
         ),
         if (p.ultimoCambio != null)
           _Propiedad(
@@ -995,9 +990,7 @@ class _Checklist extends StatelessWidget {
 /// Hoja para elegir uno o varios locales del pendiente.
 Future<void> _editarLocales(BuildContext context, Pendiente p) async {
   final notifier = context.read<PanelNotifier>();
-  // El panel solo guarda los locales que existen en la pestaña del pendiente.
-  final config = notifier.panel?.configuracion;
-  final opciones = config?.hojas[p.hoja]?.locales ?? config?.opciones.locales ?? const <String>[];
+  final opciones = notifier.panel?.configuracion.opciones.locales ?? const <String>[];
   var elegidos = [...p.locales];
   final guardar = await showModalBottomSheet<bool>(
     context: context,

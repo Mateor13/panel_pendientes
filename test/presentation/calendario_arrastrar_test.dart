@@ -48,9 +48,8 @@ class _Falso
   @override
   Future<Panel> obtenerPanel() async => Panel(
         pendientes: pendientes,
-        configuracion: const Configuracion({
-          'EQUIPO DINAMITA': OpcionesHoja(estados: ['En proceso'], prioridades: ['Medio'], locales: []),
-        }),
+        configuracion:
+            const Configuracion(listas: OpcionesHoja(estados: ['En proceso'], prioridades: ['Medio'], locales: [])),
       );
 
   @override
@@ -112,7 +111,6 @@ Pendiente _pendiente(String tarea, DateTime fecha) => Pendiente(
       hora: '',
       horaFin: '',
       notas: '',
-      hoja: 'MATEO',
       grupo: 'Mateo',
       involucradas: const ['Mateo'],
     );

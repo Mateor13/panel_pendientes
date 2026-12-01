@@ -23,7 +23,6 @@ Pendiente _p(
       hora: '',
       horaFin: '',
       notas: '',
-      hoja: 'MATEO',
       grupo: 'Mateo',
       etiquetas: etiquetas,
     );

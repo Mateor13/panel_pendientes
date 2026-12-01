@@ -71,7 +71,7 @@ class CambiosPendiente {
       checklist: checklist,
       prioridad: prioridad,
       responsables: nombres,
-      grupo: nombres == null ? null : personal.grupoDe(nombres, p.hoja),
+      grupo: nombres == null ? null : personal.grupoDe(nombres),
       involucradas: nombres == null ? null : personal.involucradas(nombres).map((x) => x.nombre).toList(),
       local: locales == null ? null : unirLocales(locales!),
       etiquetas: etiquetas,

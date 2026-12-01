@@ -51,7 +51,6 @@ Pendiente _p(String tarea, {DateTime? fecha, String hora = '', List<ChecklistIte
       hora: hora,
       horaFin: '',
       notas: '',
-      hoja: 'MATEO',
       grupo: 'Mateo',
       involucradas: const ['Mateo'],
       checklist: checklist,
