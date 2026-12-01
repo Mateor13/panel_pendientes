@@ -42,6 +42,8 @@ function crearHoja(nombre, filas, llamadas) {
     getMaxRows: () => Math.max(datos.length, 50),
     getMaxColumns: () => 8,
     insertRowAfter: () => {},
+    insertRowsAfter: () => {},
+    setFrozenRows: () => {},
     deleteRow: (r) => datos.splice(r - 1, 1),
     insertColumnsAfter: () => {},
     getRange(r, c, nr = 1, nc = 1) {
@@ -86,6 +88,7 @@ function crearHoja(nombre, filas, llamadas) {
 
 function cargar() {
   const llamadas = { n: 0 };
+  let uuid = 0;
   const props = { panel_api_token_v1: 'tok' };
   const hojas = {
     'EQUIPO DINAMITA': crearHoja('EQUIPO DINAMITA', [ENCABEZADO], llamadas),
@@ -96,6 +99,7 @@ function cargar() {
     getSheets: () => Object.values(hojas),
     getSheetByName: (n) => hojas[n] ?? null,
     insertSheet: (n) => (hojas[n] = crearHoja(n, [], llamadas)),
+    deleteSheet: (sh) => { delete hojas[sh.getName()]; },
     getSpreadsheetTimeZone: () => 'America/Guayaquil',
   };
   const g = {
@@ -107,6 +111,7 @@ function cargar() {
     PropertiesService: { getScriptProperties: () => ({ getProperty: (k) => props[k] ?? null, setProperty: (k, v) => { props[k] = v; } }) },
     LockService: { getDocumentLock: () => ({ tryLock: () => true, releaseLock: () => {} }) },
     Utilities: {
+      getUuid: () => `${(++uuid).toString(16).padStart(8, '0')}-0000-4000-8000-000000000000`,
       parseDate: (s) => { const [a, m, d] = s.split('-').map(Number); return new Date(a, m - 1, d); },
       formatDate: () => '2026-11-30T10:00',
     },
@@ -121,7 +126,7 @@ function cargar() {
     if (!r.ok) throw new Error(r.error);
     return r.resultado;
   };
-  return { post, hojas, llamadas };
+  return { post, hojas, llamadas, props };
 }
 
 test('agregar devuelve el pendiente creado, igual que lo mandaría "leer"', () => {
@@ -190,9 +195,11 @@ test('actualizarVarios aplica cada cambio y sigue aunque uno falle', () => {
 
 test('una edición simple hace pocas llamadas a la hoja', () => {
   const { post, llamadas } = cargar();
+  post('leer', {}); // migra primero
   llamadas.n = 0;
   post('actualizar', { original: 'Pagar luz', actor: 'Mateo', cambios: { prioridad: 'Alta' } });
-  assert.ok(llamadas.n <= 12, `hizo ${llamadas.n} llamadas`);
+  // leer PENDIENTES, escribir su fila, anotar en HISTORIAL y leer sus comentarios para responder.
+  assert.ok(llamadas.n <= 5, `hizo ${llamadas.n} llamadas`);
 });
 
 test('las listas empiezan con las de la hoja y se editan completas', () => {
@@ -254,11 +261,9 @@ test('la app anterior (guardarOpciones con solo las agregadas) no borra las de l
   assert.ok(!l.estados.includes('En revisión') && l.estados.includes('En curso'));
 });
 
-test('renombrar solo en mayúsculas/minúsculas (AGENDADO → Agendado) aunque la hoja rechace valores fuera de su lista', () => {
+test('renombrar solo en mayúsculas/minúsculas (AGENDADO → Agendado)', () => {
   const { post, hojas } = cargar();
   hojas.MATEO.datos[1][1] = 'AGENDADO';
-  hojas.MATEO.validaciones[2] = regla(['No iniciada', 'En curso', 'Bloqueada', 'Completada', 'AGENDADO']);
-  hojas.MATEO.validaciones[5] = regla(['Alta', 'Medio', 'Bajo']);
   const estados = post('leer', {}).listas.estados.map((e) => (e === 'AGENDADO' ? 'Agendado' : e));
   const r = post('guardarListas', {
     estados,
@@ -267,13 +272,96 @@ test('renombrar solo en mayúsculas/minúsculas (AGENDADO → Agendado) aunque l
     renombrar: [{ tipo: 'estados', de: 'AGENDADO', a: 'Agendado' }],
   });
   assert.equal(r.pendientesCambiados, 1);
-  assert.deepEqual(r.avisos, []);
-  assert.equal(post('leer', {}).tareas[0].estado, 'Agendado');
-  assert.ok(post('leer', {}).listas.estados.includes('Agendado'));
-  assert.ok(!post('leer', {}).listas.estados.includes('AGENDADO'));
-  // Las listas desplegables de la hoja quedan como las de la app (y se puede elegir lo nuevo).
-  assert.deepEqual(hojas.MATEO.validaciones[2].lista, estados);
-  assert.deepEqual(hojas.MATEO.validaciones[5].lista, ['Alta', 'Medio', 'Bajo', 'Urgente']);
+  const l = post('leer', {});
+  assert.equal(l.tareas[0].estado, 'Agendado');
+  assert.ok(l.listas.estados.includes('Agendado') && !l.listas.estados.includes('AGENDADO'));
   post('actualizar', { original: 'Pagar luz', actor: 'Mateo', cambios: { prioridad: 'Urgente' } });
   assert.equal(post('leer', {}).tareas[0].prioridad, 'Urgente');
+});
+
+// ---------- Migración a las pestañas planas ----------
+
+/** Estado de la hoja anterior: una tarea repetida en dos pestañas, datos extra en PANEL_EXTRA. */
+function hojaAnterior() {
+  const c = cargar();
+  c.hojas.JOSS.datos.push(['Pagar luz', 'Completada', 'Joss', '=X', 'Bajo', '', '', '']); // duplicada: gana MATEO
+  c.hojas['EQUIPO DINAMITA'].datos.push(['Montaje', 'Bloqueada', 'Mateo, Joss', '=X', 'Alta', 'IDV, AQUA', new Date(2026, 11, 10), '=nota']);
+  c.hojas.PANEL_EXTRA = crearHoja('PANEL_EXTRA', [
+    ['Clave', 'Tarea', 'Hora', 'Checklist', 'Datos'],
+    ['pagar luz', 'Pagar luz', '9:30', '[{"t":"Factura","ok":true}]', JSON.stringify({
+      hf: '10:00', tags: ['casa'], rec: 'mensual',
+      com: [{ u: 'Joss', t: 'Ya llegó', f: '2026-11-20T08:00' }],
+      his: [{ u: 'Mateo', x: 'Creó el pendiente', f: '2026-11-01T09:00' }, { u: 'Mateo', x: 'Estado: No iniciada → En curso', f: '2026-11-25T10:00' }],
+    })],
+    ['montaje', 'Montaje', '', '', JSON.stringify({ blq: { m: 'Falta sonido', q: 'Joss' } })],
+  ], c.llamadas);
+  return c;
+}
+
+test('migra las pestañas por persona y PANEL_EXTRA a PENDIENTES, COMENTARIOS e HISTORIAL', () => {
+  const { post, hojas, props } = hojaAnterior();
+  const { tareas } = post('leer', {});
+  assert.equal(tareas.length, 2);
+  const luz = tareas.find((t) => t.tarea === 'Pagar luz');
+  assert.equal(luz.estado, 'En curso'); // la de MATEO, no la copia de JOSS
+  assert.equal(luz.hoja, 'MATEO');
+  assert.equal(luz.fecha, '2026-12-02');
+  assert.equal(luz.hora, '09:30');
+  assert.equal(luz.horaFin, '10:00');
+  assert.deepEqual(luz.checklist, [{ t: 'Factura', ok: true }]);
+  assert.deepEqual(luz.etiquetas, ['casa']);
+  assert.deepEqual(luz.comentarios, [{ u: 'Joss', t: 'Ya llegó', f: '2026-11-20T08:00' }]);
+  assert.equal(luz.ultimoCambio, '2026-11-25');
+  assert.match(luz.id, /^[0-9a-f]{12}$/);
+  const montaje = tareas.find((t) => t.tarea === 'Montaje');
+  assert.deepEqual(montaje.responsables, ['Mateo', 'Joss']);
+  assert.equal(montaje.local, 'IDV, AQUA');
+  assert.equal(montaje.notas, '=nota'); // texto, no fórmula
+  assert.deepEqual(montaje.bloqueo, { m: 'Falta sonido', q: 'Joss', d: '' });
+  // Lo anterior no se toca y queda anotado el resultado.
+  assert.equal(hojas.JOSS.datos.length, 2); // encabezado + la copia duplicada, sin tocar
+  assert.ok(hojas.PANEL_EXTRA);
+  assert.deepEqual(JSON.parse(props.panel_migracion_v1), {
+    fecha: '2026-11-30T10:00', pendientes: 2, comentarios: 1, historial: 2, duplicadas: 1,
+  });
+  // En la hoja plana todo es texto: la fecha va como yyyy-mm-dd y la nota con su comilla de protección.
+  const fila = hojas.PENDIENTES.datos.find((f) => f[1] === 'Montaje');
+  assert.equal(fila[6], '2026-12-10');
+  assert.equal(fila[11], "'=nota");
+  assert.equal(hojas.HISTORIAL.datos.length, 3);
+});
+
+test('migra una sola vez: lo nuevo se guarda solo en PENDIENTES', () => {
+  const { post, hojas } = hojaAnterior();
+  post('leer', {});
+  post('agregar', { tarea: 'Nueva', responsables: ['Joss'], actor: 'Joss' });
+  post('leer', {});
+  assert.equal(hojas.PENDIENTES.datos.filter((f) => f[1]).length, 4); // encabezado + 3
+  assert.equal(hojas.JOSS.datos.length, 2); // encabezado + la copia duplicada, sin tocar // sin tocar
+  const nueva = post('leer', {}).tareas.find((t) => t.tarea === 'Nueva');
+  assert.equal(nueva.hoja, 'JOSS');
+});
+
+test('renombrar una tarea conserva sus comentarios (van por id, no por nombre)', () => {
+  const { post } = hojaAnterior();
+  post('actualizar', { original: 'Pagar luz', actor: 'Mateo', cambios: { tarea: 'Luz de diciembre' } });
+  const t = post('leer', {}).tareas.find((x) => x.tarea === 'Luz de diciembre');
+  assert.equal(t.comentarios.length, 1);
+  assert.throws(() => post('agregar', { tarea: 'luz de DICIEMBRE', responsables: ['Mateo'] }), /Ya existe/);
+});
+
+test('completar una tarea que se repite la reprograma y reinicia su checklist', () => {
+  const { post } = hojaAnterior();
+  const r = post('actualizar', { original: 'Pagar luz', actor: 'Mateo', cambios: { estado: 'Completada' } });
+  assert.equal(r.pendiente.estado, 'No iniciada');
+  assert.ok(r.reprogramada > '2026-12-02');
+  assert.deepEqual(r.pendiente.checklist, [{ t: 'Factura', ok: false }]);
+});
+
+test('cambiar los responsables cambia el grupo, y el bloqueo se va al desbloquear', () => {
+  const { post } = hojaAnterior();
+  let r = post('actualizar', { original: 'Pagar luz', actor: 'Mateo', cambios: { responsables: ['Mateo', 'Joss'] } });
+  assert.equal(r.pendiente.hoja, 'EQUIPO DINAMITA');
+  r = post('actualizar', { original: 'Montaje', actor: 'Mateo', cambios: { estado: 'En curso' } });
+  assert.equal(r.pendiente.bloqueo, null);
 });
