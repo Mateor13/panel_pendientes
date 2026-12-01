@@ -62,13 +62,19 @@ class PendienteMapper {
         locales: _textos(valor['locales']),
       );
 
-  /// [extras]: las opciones agregadas desde Ajustes (el panel las manda aparte en "opcionesExtra").
-  static Configuracion configuracion(Map<String, dynamic> j, [Object? extras]) {
+  /// [listas]: las listas editables en su orden ("listas"); [protegidas]: estados que no se tocan.
+  /// Un Apps Script anterior no las manda: entonces se usan las de la pestaña de equipo.
+  static Configuracion configuracion(Map<String, dynamic> j, [Object? listas, Object? protegidas]) {
     final hojas = <String, OpcionesHoja>{};
     j.forEach((nombre, valor) {
       if (valor is Map) hojas[nombre] = _opciones(valor);
     });
-    return Configuracion(hojas, extras: extras is Map ? _opciones(extras) : OpcionesHoja.vacias);
+    final fijos = _textos(protegidas);
+    return Configuracion(
+      hojas,
+      listas: listas is Map ? _opciones(listas) : null,
+      protegidas: fijos.isEmpty ? Configuracion.estadosProtegidos : fijos,
+    );
   }
 
   /// Ajustes de correo tal como los guarda el panel (día 0 = domingo … 6 = sábado).
@@ -107,7 +113,8 @@ class PendienteMapper {
     final lista = (j['tareas'] is List) ? j['tareas'] as List : const [];
     return Panel(
       pendientes: lista.whereType<Map>().map((m) => pendiente(Map<String, dynamic>.from(m), personal)).toList(),
-      configuracion: configuracion(Map<String, dynamic>.from((j['config'] as Map?) ?? const {}), j['opcionesExtra']),
+      configuracion:
+          configuracion(Map<String, dynamic>.from((j['config'] as Map?) ?? const {}), j['listas'], j['protegidas']),
       personal: personal,
       desdeCache: desdeCache,
     );

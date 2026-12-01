@@ -3,6 +3,7 @@ import 'package:panel_pendientes/data/datasources/panel_remote_datasource.dart';
 import 'package:panel_pendientes/data/repositories/panel_repository_impl.dart';
 import 'package:panel_pendientes/domain/entities/cambios_pendiente.dart';
 import 'package:panel_pendientes/domain/entities/checklist_item.dart';
+import 'package:panel_pendientes/domain/entities/configuracion.dart';
 import 'package:panel_pendientes/domain/entities/nuevo_pendiente.dart';
 import 'package:panel_pendientes/domain/entities/persona.dart';
 
@@ -52,7 +53,11 @@ class _RemotoFalso implements PanelRemoteDataSource {
   Map<String, dynamic>? ultimosAjustes;
 
   @override
-  Future<void> guardarOpciones(Map<String, dynamic> datos) async => ultimasOpciones = datos;
+  Future<Map<String, dynamic>> guardarListas(Map<String, dynamic> datos) async {
+    ultimasOpciones = datos;
+    return {'pendientesCambiados': 3};
+  }
+
   @override
   Future<Map<String, dynamic>> leerAjustes() async => {
         'ajustes': {
@@ -193,5 +198,26 @@ void main() {
     expect((remoto.ultimoVarios!['lista'] as List).length, 2);
     expect(remoto.ultimoVarios!['actor'], 'Mateo');
     expect(errores, {'Otra': 'No encontré esa tarea'});
+  });
+
+  test('guardarListas manda las listas en orden y los renombres por tipo', () async {
+    final remoto = _RemotoFalso();
+    final n = await PanelRepositoryImpl(remoto).guardarListas(
+      const OpcionesHoja(estados: ['No iniciada', 'Bloqueada', 'Completada'], prioridades: ['Media'], locales: ['IDV']),
+      renombres: const [Renombre(TipoOpcion.prioridades, 'Medio', 'Media')],
+    );
+    expect(n, 3);
+    expect(remoto.ultimasOpciones!['prioridades'], ['Media']);
+    expect(remoto.ultimasOpciones!['renombrar'], [
+      {'tipo': 'prioridades', 'de': 'Medio', 'a': 'Media'},
+    ]);
+  });
+
+  test('el panel manda las listas y los estados protegidos; uno anterior no (se usan las del equipo)', () async {
+    final remoto = _RemotoFalso();
+    final viejo = await PanelRepositoryImpl(remoto).obtenerPanel();
+    expect(viejo.configuracion.listas.estados, isEmpty);
+    expect(viejo.configuracion.esProtegida(TipoOpcion.estados, 'completada'), isTrue);
+    expect(viejo.configuracion.esProtegida(TipoOpcion.prioridades, 'Completada'), isFalse);
   });
 }

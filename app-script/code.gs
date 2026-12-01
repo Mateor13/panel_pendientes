@@ -4,8 +4,8 @@
  * aplicación web. Lee y escribe las pestañas directamente; la app habla con doPost (al final del archivo).
  */
 
-// Opciones de cada pestaña (las mismas listas desplegables que tiene la hoja).
-// Si agregas una opción nueva en la hoja, agrégala aquí también.
+// Opciones con las que empezó el panel (las listas desplegables de la hoja). Solo sirven de punto de partida:
+// desde la app (Ajustes → Opciones de los pendientes) se agregan, renombran, ordenan y quitan.
 var LOCALES_BASE = ['GENERAL', 'LDU', 'IDV', 'AQUA', 'ISLA KONG', 'EVE1 (SIERRA)', 'EVE2 (SIERRA)', 'EVE3 (COSTA)', 'EVE4 (COSTA)', 'EVE5 (COSTA)'];
 var LOCALES_JOSS = LOCALES_BASE.concat(['TROPI BURGER', 'KFC']);
 
@@ -50,73 +50,158 @@ function personal_() { return BASE_PERSONAL.concat(personasExtra_()); }
 
 function tabDe_(nombre) { return nombre === 'Mateo' ? 'MATEO' : (nombre === 'Joss' ? 'JOSS' : String(nombre).toUpperCase()); }
 
-// ---------- Opciones agregadas desde la app (estados, prioridades y locales nuevos) ----------
-// Se suman a las de todas las pestañas. Las de PESTANAS_BASE son fijas (las usa la hoja).
-var CLAVE_OPCIONES = 'panel_opciones_v1';
+// ---------- Opciones de los pendientes (estados, prioridades y locales) ----------
+// Una sola lista de cada tipo para todas las pestañas, editable desde la app. Se guarda en las propiedades
+// del script; mientras nadie la cambie, sale de PESTANAS_BASE y de lo agregado con la versión anterior.
+var CLAVE_LISTAS = 'panel_opciones_v2';
+var CLAVE_OPCIONES = 'panel_opciones_v1';   // versión anterior: solo las agregadas
 var TIPOS_OPCION = ['estados', 'prioridades', 'locales'];
 var MAX_OPCIONES = 40;
+// El panel depende de estos estados (vencidas, bloqueos, tareas que se repiten, resumen semanal).
+var ESTADOS_PROTEGIDOS = ['No iniciada', 'Bloqueada', 'Completada'];
 
-function opcionesExtra_() {
-  var o = {};
-  try { o = JSON.parse(PropertiesService.getScriptProperties().getProperty(CLAVE_OPCIONES) || '{}') || {}; } catch (e) { o = {}; }
-  var r = {};
-  TIPOS_OPCION.forEach(function (t) {
-    r[t] = Array.isArray(o[t]) ? o[t].filter(function (x) { return typeof x === 'string' && x; }) : [];
-  });
-  return r;
+function leerJson_(clave, defecto) {
+  try { return JSON.parse(PropertiesService.getScriptProperties().getProperty(clave) || 'null') || defecto; } catch (e) { return defecto; }
 }
 
-function unirSinRepetir_(base, extra) {
+function textos_(arr) {
+  return Array.isArray(arr) ? arr.filter(function (x) { return typeof x === 'string' && x; }) : [];
+}
+
+function unirSinRepetir_() {
   var vistos = {}, out = [];
-  base.concat(extra).forEach(function (x) {
-    var k = clave_(x);
-    if (!vistos[k]) { vistos[k] = 1; out.push(x); }
+  Array.prototype.slice.call(arguments).forEach(function (lista) {
+    lista.forEach(function (x) {
+      var k = clave_(x);
+      if (!vistos[k]) { vistos[k] = 1; out.push(x); }
+    });
   });
   return out;
 }
 
+function listas_() {
+  var guardadas = leerJson_(CLAVE_LISTAS, null);
+  var r = {};
+  if (guardadas) {
+    TIPOS_OPCION.forEach(function (t) { r[t] = textos_(guardadas[t]); });
+  } else {
+    var antes = leerJson_(CLAVE_OPCIONES, {});
+    TIPOS_OPCION.forEach(function (t) {
+      r[t] = unirSinRepetir_(PESTANAS_BASE[HOJA_EQUIPO][t], PESTANAS_BASE.MATEO[t], PESTANAS_BASE.JOSS[t], textos_(antes[t]));
+    });
+  }
+  r.estados = unirSinRepetir_(r.estados, ESTADOS_PROTEGIDOS);   // nunca faltan
+  return r;
+}
+
 function construirPestanas_() {
-  var o = {}, extra = opcionesExtra_();
-  var con = function (cfg) {
-    return {
-      estados: unirSinRepetir_(cfg.estados, extra.estados),
-      prioridades: unirSinRepetir_(cfg.prioridades, extra.prioridades),
-      locales: unirSinRepetir_(cfg.locales, extra.locales)
-    };
-  };
-  Object.keys(PESTANAS_BASE).forEach(function (k) { o[k] = con(PESTANAS_BASE[k]); });
-  personasExtra_().forEach(function (n) { o[tabDe_(n)] = con(PESTANAS_BASE[HOJA_EQUIPO]); });
+  var o = {}, l = listas_();
+  var copia = function () { return {estados: l.estados.slice(), prioridades: l.prioridades.slice(), locales: l.locales.slice()}; };
+  Object.keys(PESTANAS_BASE).forEach(function (k) { o[k] = copia(); });
+  personasExtra_().forEach(function (n) { o[tabDe_(n)] = copia(); });
   return o;
 }
 
+// Para la app 1.3.2 y anteriores, que solo quitaban lo "agregado": lo que no viene de la hoja original.
+function opcionesExtra_() {
+  var l = listas_(), r = {};
+  TIPOS_OPCION.forEach(function (t) {
+    var base = unirSinRepetir_(PESTANAS_BASE[HOJA_EQUIPO][t], PESTANAS_BASE.MATEO[t], PESTANAS_BASE.JOSS[t]).map(clave_);
+    r[t] = l[t].filter(function (x) { return base.indexOf(clave_(x)) < 0; });
+  });
+  return r;
+}
+
+function limpiarOpcion_(x) {
+  var v = limpiar_(x, 30);
+  if (v && (/^[=+\-@]/.test(v) || /,/.test(v))) throw new Error('«' + v + '» no puede empezar con = + - @ ni llevar comas.');
+  return v;
+}
+
 /**
- * Reemplaza las opciones agregadas. o = {estados: [..], prioridades: [..], locales: [..]}.
+ * Reemplaza las listas completas (en el orden en que se muestran) y, si se renombró algo, lo cambia también
+ * en los pendientes que lo usan. o = {estados: [..], prioridades: [..], locales: [..],
+ * renombrar: [{tipo: 'estados'|'prioridades'|'locales', de, a}]}.
  * Quitar una opción no cambia los pendientes que ya la usan.
+ */
+function guardarListas(o) {
+  o = o || {};
+  var r = {};
+  TIPOS_OPCION.forEach(function (t) {
+    r[t] = unirSinRepetir_((Array.isArray(o[t]) ? o[t] : []).map(limpiarOpcion_).filter(Boolean));
+    if (!r[t].length) throw new Error('Tiene que quedar al menos una opción en ' + t + '.');
+    if (r[t].length > MAX_OPCIONES) throw new Error('Máximo ' + MAX_OPCIONES + ' ' + t + '.');
+  });
+  var renombres = (Array.isArray(o.renombrar) ? o.renombrar : []).map(function (x) {
+    var tipo = x && x.tipo, de = limpiar_(x && x.de, 30), a = limpiarOpcion_(x && x.a);
+    if (TIPOS_OPCION.indexOf(tipo) < 0 || !de || !a) throw new Error('Cambio de nombre no válido.');
+    if (tipo === 'estados' && ESTADOS_PROTEGIDOS.some(function (e) { return clave_(e) === clave_(de); })) {
+      throw new Error('El estado «' + de + '» no se puede renombrar.');
+    }
+    return {tipo: tipo, de: de, a: a};
+  });
+  ESTADOS_PROTEGIDOS.forEach(function (e) {
+    if (!r.estados.some(function (x) { return clave_(x) === clave_(e); })) throw new Error('El estado «' + e + '» no se puede quitar.');
+  });
+  var lock = LockService.getDocumentLock();
+  if (!lock.tryLock(20000)) throw new Error('La hoja está ocupada, intenta de nuevo en un momento.');
+  try {
+    var cambiados = renombres.length ? renombrarEnPendientes_(renombres) : 0;
+    PropertiesService.getScriptProperties().setProperty(CLAVE_LISTAS, JSON.stringify(r));
+    PESTANAS = construirPestanas_();
+    return {config: PESTANAS, listas: r, protegidas: ESTADOS_PROTEGIDOS, pendientesCambiados: cambiados};
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+// Cambia el nombre de opciones en las columnas Estado (B), Prioridad (E) y Local (F) de todas las pestañas.
+// Una lectura y, solo si algo cambió, una escritura por columna. Devuelve cuántos pendientes cambiaron.
+function renombrarEnPendientes_(renombres) {
+  var columnas = {estados: 2, prioridades: 5, locales: 6}, byName = hojasPorNombre_(), filas = {};
+  Object.keys(PESTANAS).forEach(function (nombre) {
+    var sh = byName[nombre];
+    if (!sh || sh.getLastRow() < 2) return;
+    TIPOS_OPCION.forEach(function (tipo) {
+      var mios = renombres.filter(function (x) { return x.tipo === tipo; });
+      if (!mios.length) return;
+      var rango = sh.getRange(2, columnas[tipo], sh.getLastRow() - 1, 1);
+      var valores = rango.getValues(), cambio = false;
+      valores.forEach(function (f, i) {
+        var antes = String(f[0] == null ? '' : f[0]);
+        if (!antes.trim()) return;
+        var partes = tipo === 'locales' ? antes.split(',').map(function (x) { return x.trim(); }) : [antes.trim()];
+        var nuevas = partes.map(function (v) {
+          for (var j = 0; j < mios.length; j++) if (clave_(v) === clave_(mios[j].de)) return mios[j].a;
+          return v;
+        });
+        var despues = tipo === 'locales' ? unirSinRepetir_(nuevas.filter(Boolean)).join(', ') : nuevas[0];
+        if (despues !== (tipo === 'locales' ? partes.join(', ') : antes.trim())) {
+          f[0] = despues;
+          cambio = true;
+          filas[nombre + ':' + i] = 1;
+        }
+      });
+      if (cambio) rango.setValues(valores);
+    });
+  });
+  return Object.keys(filas).length;
+}
+
+/**
+ * Versión anterior (app 1.3.2): o = {estados, prioridades, locales} con solo las opciones "agregadas".
+ * Se conservan las de la hoja original y las agregadas pasan a ser las que manda la app.
  */
 function guardarOpciones(o) {
   o = o || {};
-  var base = {};
+  var l = listas_(), extra = opcionesExtra_(), nuevas = {};
   TIPOS_OPCION.forEach(function (t) {
-    base[t] = {};
-    Object.keys(PESTANAS_BASE).forEach(function (k) { PESTANAS_BASE[k][t].forEach(function (x) { base[t][clave_(x)] = 1; }); });
+    var quiere = textos_(o[t]).map(clave_);
+    nuevas[t] = l[t].filter(function (x) { return extra[t].map(clave_).indexOf(clave_(x)) < 0 || quiere.indexOf(clave_(x)) >= 0; })
+      .concat(textos_(o[t]));
   });
-  var r = {};
-  TIPOS_OPCION.forEach(function (t) {
-    var vistos = {};
-    r[t] = (Array.isArray(o[t]) ? o[t] : []).map(function (x) { return limpiar_(x, 30); }).filter(function (x) {
-      var k = clave_(x);
-      if (!x || base[t][k] || vistos[k]) return false;
-      vistos[k] = 1;
-      return true;
-    });
-    if (r[t].length > MAX_OPCIONES) throw new Error('Máximo ' + MAX_OPCIONES + ' ' + t + ' agregados.');
-    r[t].forEach(function (x) {
-      if (/^[=+\-@]/.test(x) || /,/.test(x)) throw new Error('«' + x + '» no puede empezar con = + - @ ni llevar comas.');
-    });
-  });
-  PropertiesService.getScriptProperties().setProperty(CLAVE_OPCIONES, JSON.stringify(r));
-  PESTANAS = construirPestanas_();
-  return {config: PESTANAS, opcionesExtra: r};
+  var res = guardarListas(nuevas);
+  return {config: res.config, opcionesExtra: opcionesExtra_()};
 }
 var PESTANAS = construirPestanas_();
 
@@ -1084,7 +1169,7 @@ function resumenSemanal_(forzar) {
 // 1) Ejecuta UNA VEZ crearTokenApi() desde el editor y copia el token del registro (Ver > Registros).
 // 2) Implementar > Nueva versión. El enlace /exec recibe POST con JSON:
 //    {"token":"...","accion":"leer" | "agregar" | "actualizar" | "actualizarVarios" | "comentar" | "agregarPersona" |
-//     "quitarPersona" | "guardarOpciones" | "leerAjustes" | "guardarAjustes" | "enviarResumenSemanal", "datos":{...}}
+//     "quitarPersona" | "guardarListas" | "guardarOpciones" | "leerAjustes" | "guardarAjustes" | "enviarResumenSemanal", "datos":{...}}
 var CLAVE_TOKEN_API = 'panel_api_token_v1';
 
 function crearTokenApi() {
@@ -1109,7 +1194,8 @@ function tokenOk_(recibido) {
 
 function apiLeer_() {
   var tareas = leerTareas_().map(function (t) { return tareaJson_(t.fila, t.tab, t.ex); });
-  return {tareas: tareas, config: PESTANAS, opcionesExtra: opcionesExtra_(), personal: personal_(), hora: ahoraTxt_()};
+  return {tareas: tareas, config: PESTANAS, listas: listas_(), protegidas: ESTADOS_PROTEGIDOS, opcionesExtra: opcionesExtra_(),
+    personal: personal_(), hora: ahoraTxt_()};
 }
 
 function doPost(e) {
@@ -1127,6 +1213,7 @@ function doPost(e) {
       case 'agregarPersona': r = agregarPersona(d); break;
       case 'quitarPersona': r = quitarPersona(d.nombre); break;
       case 'guardarOpciones': r = guardarOpciones(d); break;
+      case 'guardarListas': r = guardarListas(d); break;
       case 'leerAjustes': r = {ajustes: leerAjustes_(), personal: personal_()}; break;
       case 'guardarAjustes': r = {ajustes: guardarAjustes(d), personal: personal_()}; break;
       case 'enviarResumenSemanal': r = enviarResumenSemanal(); break;

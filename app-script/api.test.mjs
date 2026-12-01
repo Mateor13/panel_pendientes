@@ -165,3 +165,62 @@ test('una edición simple hace pocas llamadas a la hoja', () => {
   post('actualizar', { original: 'Pagar luz', actor: 'Mateo', cambios: { prioridad: 'Alta' } });
   assert.ok(llamadas.n <= 12, `hizo ${llamadas.n} llamadas`);
 });
+
+test('las listas empiezan con las de la hoja y se editan completas', () => {
+  const { post } = cargar();
+  const leido = post('leer', {});
+  assert.deepEqual(leido.listas.prioridades, ['Alta', 'Medio', 'Bajo', 'Próximo año']);
+  assert.deepEqual(leido.protegidas, ['No iniciada', 'Bloqueada', 'Completada']);
+  const r = post('guardarListas', {
+    estados: ['No iniciada', 'En revisión', 'Bloqueada', 'Completada'],
+    prioridades: ['Urgente', 'Alta', 'Baja'],
+    locales: ['IDV', 'LDU'],
+  });
+  assert.deepEqual(r.listas.prioridades, ['Urgente', 'Alta', 'Baja']);
+  // Todas las pestañas usan las mismas listas, en el orden elegido.
+  assert.deepEqual(r.config.MATEO.estados, ['No iniciada', 'En revisión', 'Bloqueada', 'Completada']);
+  assert.deepEqual(post('leer', {}).config.JOSS.locales, ['IDV', 'LDU']);
+});
+
+test('renombrar una opción la cambia también en los pendientes', () => {
+  const { post, hojas } = cargar();
+  hojas.MATEO.datos[1][5] = 'IDV, AQUA';
+  const r = post('guardarListas', {
+    estados: ['No iniciada', 'Trabajando', 'Bloqueada', 'Completada'],
+    prioridades: ['Alta', 'Media', 'Bajo'],
+    locales: ['Ilustre', 'AQUA'],
+    renombrar: [
+      { tipo: 'estados', de: 'En curso', a: 'Trabajando' },
+      { tipo: 'prioridades', de: 'Medio', a: 'Media' },
+      { tipo: 'locales', de: 'IDV', a: 'Ilustre' },
+    ],
+  });
+  assert.equal(r.pendientesCambiados, 1);
+  const t = post('leer', {}).tareas[0];
+  assert.equal(t.estado, 'Trabajando');
+  assert.equal(t.prioridad, 'Media');
+  assert.equal(t.local, 'Ilustre, AQUA');
+});
+
+test('los estados que usa el panel no se pueden quitar ni renombrar', () => {
+  const { post } = cargar();
+  const base = { prioridades: ['Alta'], locales: ['IDV'] };
+  assert.throws(() => post('guardarListas', { ...base, estados: ['No iniciada', 'Bloqueada'] }), /Completada/);
+  assert.throws(() => post('guardarListas', {
+    ...base, estados: ['No iniciada', 'Bloqueada', 'Hecha'], renombrar: [{ tipo: 'estados', de: 'Completada', a: 'Hecha' }],
+  }), /no se puede renombrar/);
+  assert.throws(() => post('guardarListas', { ...base, estados: ['No iniciada', 'Bloqueada', 'Completada'], locales: [] }), /al menos una/);
+  assert.throws(() => post('guardarListas', { ...base, estados: ['No iniciada', 'Bloqueada', 'Completada'], locales: ['A, B'] }), /comas/);
+});
+
+test('la app anterior (guardarOpciones con solo las agregadas) no borra las de la hoja', () => {
+  const { post } = cargar();
+  post('guardarOpciones', { estados: ['En revisión'], prioridades: [], locales: ['EVE6'] });
+  let l = post('leer', {}).listas;
+  assert.ok(l.estados.includes('En curso') && l.estados.includes('En revisión'));
+  assert.ok(l.locales.includes('IDV') && l.locales.includes('EVE6'));
+  assert.deepEqual(post('leer', {}).opcionesExtra.locales, ['EVE6']);
+  post('guardarOpciones', { estados: [], prioridades: [], locales: ['EVE6'] });
+  l = post('leer', {}).listas;
+  assert.ok(!l.estados.includes('En revisión') && l.estados.includes('En curso'));
+});

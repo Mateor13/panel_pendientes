@@ -146,11 +146,19 @@ class PanelRepositoryImpl implements PanelRepository, PendientesEscritura, Perso
       (await _remoto.quitarPersona(nombre)).map(Persona.new).toList();
 
   @override
-  Future<void> guardarOpciones(OpcionesHoja extras) => _remoto.guardarOpciones({
-        'estados': extras.estados,
-        'prioridades': extras.prioridades,
-        'locales': extras.locales,
-      });
+  Future<int> guardarListas(OpcionesHoja listas, {List<Renombre> renombres = const []}) async {
+    final r = await _remoto.guardarListas({
+      'estados': listas.estados,
+      'prioridades': listas.prioridades,
+      'locales': listas.locales,
+      if (renombres.isNotEmpty)
+        'renombrar': [
+          for (final x in renombres) {'tipo': x.tipo.name, 'de': x.de, 'a': x.a},
+        ],
+    });
+    final n = r['pendientesCambiados'];
+    return n is num ? n.toInt() : 0;
+  }
 
   @override
   Future<AvisosCorreo> leerAvisos() async => PendienteMapper.avisos(await _remoto.leerAjustes());

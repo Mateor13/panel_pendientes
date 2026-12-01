@@ -30,7 +30,7 @@ class _Remoto implements PanelRemoteDataSource {
   @override
   Future<List<String>> quitarPersona(String nombre) async => const [];
   @override
-  Future<void> guardarOpciones(Map<String, dynamic> datos) async {}
+  Future<Map<String, dynamic>> guardarListas(Map<String, dynamic> datos) async => const {};
   @override
   Future<Map<String, dynamic>> leerAjustes() async => const {};
   @override

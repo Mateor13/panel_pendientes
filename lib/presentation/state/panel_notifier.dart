@@ -364,13 +364,28 @@ class PanelNotifier extends ChangeNotifier {
   ConfiguracionRepository get _config =>
       _configuracion ?? (throw const AppException('Esta versión no puede cambiar la configuración.'));
 
-  /// Opciones agregadas desde Ajustes (se pueden quitar); las demás son fijas de la hoja.
-  OpcionesHoja get opcionesExtra => _panel?.configuracion.extras ?? OpcionesHoja.vacias;
+  /// Listas editables de estados, prioridades y locales (en su orden).
+  OpcionesHoja get listas => _panel?.configuracion.listas ?? OpcionesHoja.vacias;
 
-  /// Devuelve el mensaje de error, o null si se guardó.
-  Future<String?> guardarOpciones(OpcionesHoja extras) async {
+  bool esProtegida(TipoOpcion tipo, String valor) => _panel?.configuracion.esProtegida(tipo, valor) ?? false;
+
+  /// Cuántos pendientes usan una opción (para avisar antes de renombrarla o quitarla).
+  int usosDe(TipoOpcion tipo, String valor) {
+    final k = valor.trim().toLowerCase();
+    return (_panel?.pendientes ?? const <Pendiente>[]).where((p) {
+      final usados = switch (tipo) {
+        TipoOpcion.estados => [p.estado],
+        TipoOpcion.prioridades => [p.prioridad],
+        TipoOpcion.locales => p.locales,
+      };
+      return usados.any((u) => u.trim().toLowerCase() == k);
+    }).length;
+  }
+
+  /// Guarda las listas (y los renombres) y vuelve a leer el panel. Devuelve el mensaje de error, o null.
+  Future<String?> guardarListas(OpcionesHoja nuevas, {List<Renombre> renombres = const []}) async {
     try {
-      await _config.guardarOpciones(extras);
+      await _enCola(() => _config.guardarListas(nuevas, renombres: renombres));
       await cargar();
       return null;
     } on AppException catch (e) {
