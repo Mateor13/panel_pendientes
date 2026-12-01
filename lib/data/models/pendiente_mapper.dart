@@ -1,4 +1,5 @@
 import '../../core/utils/fechas.dart';
+import '../../domain/entities/avisos_correo.dart';
 import '../../domain/entities/bloqueo.dart';
 import '../../domain/entities/checklist_item.dart';
 import '../../domain/entities/comentario.dart';
@@ -28,7 +29,6 @@ class PendienteMapper {
             .toList()
         : <Comentario>[];
     final responsables = _textos(j['responsables']);
-    final hoja = '${j['hoja'] ?? ''}';
     return Pendiente(
       tarea: '${j['tarea'] ?? ''}',
       estado: '${j['estado'] ?? ''}',
@@ -39,8 +39,7 @@ class PendienteMapper {
       hora: '${j['hora'] ?? ''}',
       horaFin: '${j['horaFin'] ?? ''}',
       notas: '${j['notas'] ?? ''}',
-      hoja: hoja,
-      grupo: personal.grupoDe(responsables, hoja),
+      grupo: personal.grupoDe(responsables),
       involucradas: personal.involucradas(responsables).map((p) => p.nombre).toList(),
       checklist: checklist,
       etiquetas: _textos(j['etiquetas']),
@@ -55,19 +54,48 @@ class PendienteMapper {
     return Bloqueo(motivo: '${crudo['m'] ?? ''}', quien: '${crudo['q'] ?? ''}', dependeDe: '${crudo['d'] ?? ''}');
   }
 
-  static Configuracion configuracion(Map<String, dynamic> j) {
-    final hojas = <String, OpcionesHoja>{};
-    j.forEach((nombre, valor) {
-      if (valor is Map) {
-        hojas[nombre] = OpcionesHoja(
-          estados: _textos(valor['estados']),
-          prioridades: _textos(valor['prioridades']),
-          locales: _textos(valor['locales']),
-        );
-      }
-    });
-    return Configuracion(hojas);
+  static OpcionesHoja _opciones(Map valor) => OpcionesHoja(
+        estados: _textos(valor['estados']),
+        prioridades: _textos(valor['prioridades']),
+        locales: _textos(valor['locales']),
+      );
+
+  /// [listas]: las listas editables en su orden; [protegidas]: estados que no se tocan.
+  /// Un Apps Script anterior no manda "listas": entonces se usa la primera de [config] (la del equipo si está).
+  static Configuracion configuracion(Map<String, dynamic> config, [Object? listas, Object? protegidas]) {
+    final anterior = config['EQUIPO DINAMITA'] ?? (config.isEmpty ? null : config.values.first);
+    final fuente = listas is Map ? listas : anterior;
+    final fijos = _textos(protegidas);
+    return Configuracion(
+      listas: fuente is Map ? _opciones(fuente) : OpcionesHoja.vacias,
+      protegidas: fijos.isEmpty ? Configuracion.estadosProtegidos : fijos,
+    );
   }
+
+  /// Ajustes de correo tal como los guarda el panel (día 0 = domingo … 6 = sábado).
+  static AvisosCorreo avisos(Map<String, dynamic> j) {
+    final a = (j['ajustes'] is Map) ? Map<String, dynamic>.from(j['ajustes'] as Map) : const <String, dynamic>{};
+    final correos = <String, String>{};
+    if (a['correos'] is Map) (a['correos'] as Map).forEach((k, v) => correos['$k'] = '${v ?? ''}');
+    for (final n in _textos(j['personal'])) {
+      correos.putIfAbsent(n, () => '');
+    }
+    int entero(Object? v, int defecto) => v is num ? v.toInt() : int.tryParse('$v') ?? defecto;
+    final dia = entero(a['dia'], 1).clamp(0, 6);
+    return AvisosCorreo(
+      correos: correos,
+      semanal: a['semanal'] == true,
+      dia: dia == 0 ? DateTime.sunday : dia,
+      horaSemanal: entero(a['horaSemanal'], 7).clamp(0, 23),
+    );
+  }
+
+  static Map<String, dynamic> avisosAJson(AvisosCorreo a) => {
+        'correos': {for (final e in a.correos.entries) e.key: e.value.trim()},
+        'semanal': a.semanal,
+        'dia': a.dia % 7,
+        'horaSemanal': a.horaSemanal,
+      };
 
   /// Lista de personal; si el panel no la manda (versión antigua), Mateo y Joss.
   static Personal personal(Object? crudo) {
@@ -80,7 +108,8 @@ class PendienteMapper {
     final lista = (j['tareas'] is List) ? j['tareas'] as List : const [];
     return Panel(
       pendientes: lista.whereType<Map>().map((m) => pendiente(Map<String, dynamic>.from(m), personal)).toList(),
-      configuracion: configuracion(Map<String, dynamic>.from((j['config'] as Map?) ?? const {})),
+      configuracion:
+          configuracion(Map<String, dynamic>.from((j['config'] as Map?) ?? const {}), j['listas'], j['protegidas']),
       personal: personal,
       desdeCache: desdeCache,
     );

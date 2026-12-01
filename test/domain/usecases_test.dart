@@ -19,15 +19,26 @@ class _EscrituraFalsa implements PendientesEscritura {
   CambiosPendiente? ultimosCambios;
 
   @override
-  Future<void> agregar(NuevoPendiente nuevo, Persona actor) async => llamadas.add('agregar');
-  @override
-  Future<void> actualizar(String tarea, CambiosPendiente cambios, Persona actor) async {
-    llamadas.add('actualizar');
-    ultimosCambios = cambios;
+  Future<Pendiente?> agregar(NuevoPendiente nuevo, Persona actor) async {
+    llamadas.add('agregar');
+    return null;
   }
 
   @override
-  Future<void> comentar(String tarea, String texto, Persona autor) async => llamadas.add('comentar');
+  Future<Pendiente?> actualizar(String tarea, CambiosPendiente cambios, Persona actor) async {
+    llamadas.add('actualizar');
+    ultimosCambios = cambios;
+    return null;
+  }
+
+  @override
+  Future<Pendiente?> comentar(String tarea, String texto, Persona autor) async {
+    llamadas.add('comentar');
+    return null;
+  }
+
+  @override
+  Future<Map<String, String>> actualizarVarios(Map<String, CambiosPendiente> cambios, Persona actor) async => const {};
 }
 
 Pendiente _p(String tarea, {DateTime? fecha, String hora = '', List<ChecklistItem> checklist = const []}) => Pendiente(
@@ -40,7 +51,6 @@ Pendiente _p(String tarea, {DateTime? fecha, String hora = '', List<ChecklistIte
       hora: hora,
       horaFin: '',
       notas: '',
-      hoja: 'MATEO',
       grupo: 'Mateo',
       involucradas: const ['Mateo'],
       checklist: checklist,
@@ -51,7 +61,8 @@ void main() {
   test('AgregarPendiente rechaza nombre vacío y sin responsables', () {
     final caso = AgregarPendiente(_EscrituraFalsa());
     expect(
-      () => caso(const NuevoPendiente(tarea: '  ', estado: 'x', prioridad: 'x', responsables: [Persona.mateo]), Persona.mateo),
+      () => caso(
+          const NuevoPendiente(tarea: '  ', estado: 'x', prioridad: 'x', responsables: [Persona.mateo]), Persona.mateo),
       throwsA(isA<AppException>()),
     );
     expect(

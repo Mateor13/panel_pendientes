@@ -68,6 +68,14 @@ void main() {
       expect(parchado.indexOf('RECORD_AUDIO'), lessThan(parchado.indexOf('<application')));
     });
 
+    test('puede abrir el instalador con la APK descargada (permiso y FileProvider, una sola vez)', () {
+      expect(parchado, contains('android:name="android.permission.REQUEST_INSTALL_PACKAGES"'));
+      expect(r'android:authorities="${applicationId}.actualizaciones"'.allMatches(parchado).length, 1);
+      expect(parchado, contains('android:resource="@xml/rutas_actualizacion"'));
+      expect(parchado.indexOf('<provider'), lessThan(parchado.indexOf('</application>')));
+      expect(rutasActualizacionXml, contains('path="actualizaciones/"'));
+    });
+
     test('sin <queries> lo crea', () {
       final sin = _manifiestoDeFlutter.replaceAll(RegExp(r'<queries>[\s\S]*</queries>\n'), '');
       final p = parcharManifiesto(sin);

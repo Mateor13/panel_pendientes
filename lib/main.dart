@@ -6,6 +6,7 @@ import 'package:provider/provider.dart';
 import 'app.dart';
 import 'core/network/panel_api_client.dart';
 import 'data/datasources/panel_remote_datasource.dart';
+import 'data/repositories/actualizaciones_repository_impl.dart';
 import 'data/repositories/ajustes_repository_impl.dart';
 import 'data/repositories/fuente_enlaces_impl.dart';
 import 'data/repositories/panel_repository_impl.dart';
@@ -22,6 +23,7 @@ import 'domain/usecases/obtener_panel.dart';
 import 'domain/usecases/quitar_persona.dart';
 import 'domain/usecases/reprogramar_pendiente.dart';
 import 'presentation/state/acciones_externas_notifier.dart';
+import 'presentation/state/actualizacion_notifier.dart';
 import 'presentation/state/ajustes_notifier.dart';
 import 'presentation/state/panel_notifier.dart';
 
@@ -31,7 +33,8 @@ Future<void> main() async {
   await initializeDateFormatting('es_ES');
 
   final ajustesRepo = AjustesRepositoryImpl();
-  final cliente = PanelApiClient(http.Client(), ajustesRepo);
+  final httpCliente = http.Client();
+  final cliente = PanelApiClient(httpCliente, ajustesRepo);
   final local = PreferenciasLocales();
   final repo = PanelRepositoryImpl(PanelRemoteDataSourceImpl(cliente), local);
 
@@ -41,6 +44,8 @@ Future<void> main() async {
         Provider<ReconocimientoVoz>(create: (_) => ReconocimientoVozImpl()),
         ChangeNotifierProvider(create: (_) => AjustesNotifier(ajustesRepo)..cargar()),
         ChangeNotifierProvider(create: (_) => AccionesExternasNotifier(FuenteEnlacesImpl())..iniciar()),
+        ChangeNotifierProvider(
+            create: (_) => ActualizacionNotifier(ActualizacionesRepositoryImpl(httpCliente))..iniciar()),
         ChangeNotifierProvider(
           create: (_) => PanelNotifier(
             obtenerPanel: ObtenerPanel(repo),
@@ -55,6 +60,7 @@ Future<void> main() async {
             actualizar: ActualizarPendiente(repo),
             plantillas: local,
             apariencia: local,
+            configuracion: repo,
           ),
         ),
       ],

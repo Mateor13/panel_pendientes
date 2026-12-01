@@ -1,5 +1,6 @@
 import '../../core/errors/app_exception.dart';
 import '../entities/nuevo_pendiente.dart';
+import '../entities/pendiente.dart';
 import '../entities/persona.dart';
 import '../repositories/pendientes_escritura.dart';
 
@@ -8,7 +9,7 @@ class AgregarPendiente {
 
   final PendientesEscritura _escritura;
 
-  Future<void> call(NuevoPendiente nuevo, Persona actor) {
+  Future<Pendiente?> call(NuevoPendiente nuevo, Persona actor) {
     if (nuevo.tarea.trim().isEmpty) {
       throw const AppException('Escribe el nombre de la tarea.');
     }

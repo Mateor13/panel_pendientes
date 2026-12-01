@@ -15,7 +15,6 @@ void main() {
           'hora': '10:00',
           'horaFin': '',
           'notas': '',
-          'hoja': 'MATEO',
           'checklist': [
             {'t': 'Llamar', 'ok': true},
             {'t': 'Instalar', 'ok': false},
@@ -46,8 +45,14 @@ void main() {
     final panel = PendienteMapper.panel({
       'personal': ['Mateo', 'Joss', 'Ana'],
       'tareas': [
-        {'tarea': 'A', 'responsables': ['Ana'], 'hoja': 'ANA'},
-        {'tarea': 'B', 'responsables': ['Ana', 'Joss'], 'hoja': 'EQUIPO DINAMITA'},
+        {
+          'tarea': 'A',
+          'responsables': ['Ana'],
+        },
+        {
+          'tarea': 'B',
+          'responsables': ['Ana', 'Joss'],
+        },
       ],
       'config': {},
     });
@@ -66,5 +71,33 @@ void main() {
     expect(p.fecha, isNull);
     expect(p.checklist, isEmpty);
     expect(p.responsables, isEmpty);
+  });
+
+  test('el grupo sale de los responsables; un "hoja" que mande un Apps Script anterior se ignora', () {
+    final panel = PendienteMapper.panel({
+      'personal': ['Mateo', 'Joss'],
+      'tareas': [
+        {
+          'tarea': 'De Joss',
+          'responsables': ['Joss'],
+          'hoja': 'MATEO'
+        },
+        {
+          'tarea': 'De afuera',
+          'responsables': ['Yordy'],
+          'hoja': 'JOSS'
+        },
+      ],
+      'config': {
+        'EQUIPO DINAMITA': {
+          'estados': ['No iniciada', 'AGENDADO'],
+          'prioridades': ['Alta'],
+          'locales': ['IDV'],
+        },
+      },
+    });
+    expect(panel.pendientes.map((p) => p.grupo), ['Joss', 'Compartidas']);
+    // Sin "listas" (Apps Script anterior), las opciones salen de config.
+    expect(panel.configuracion.opciones.estados, ['No iniciada', 'AGENDADO']);
   });
 }

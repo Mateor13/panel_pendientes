@@ -1,4 +1,5 @@
 import '../entities/cambios_pendiente.dart';
+import '../entities/pendiente.dart';
 import '../entities/persona.dart';
 import '../repositories/pendientes_escritura.dart';
 
@@ -7,6 +8,6 @@ class ReprogramarPendiente {
 
   final PendientesEscritura _escritura;
 
-  Future<void> call(String tarea, DateTime fecha, Persona actor) =>
+  Future<Pendiente?> call(String tarea, DateTime fecha, Persona actor) =>
       _escritura.actualizar(tarea, CambiosPendiente(fecha: fecha), actor);
 }

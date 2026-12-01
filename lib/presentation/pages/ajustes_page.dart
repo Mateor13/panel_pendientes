@@ -1,13 +1,19 @@
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
+import 'package:url_launcher/url_launcher.dart';
 
+import '../../domain/entities/actualizacion.dart';
 import '../../domain/entities/persona.dart';
+import '../state/actualizacion_notifier.dart';
 import '../state/ajustes_notifier.dart';
 import '../state/panel_notifier.dart';
 import '../theme/tema.dart';
 import '../widgets/comunes.dart';
+import '../widgets/editor_avisos.dart';
+import '../widgets/editor_opciones.dart';
 
-/// Ajustes: quién está usando la app y el personal del panel.
+/// Ajustes: quién está usando la app, el personal, las opciones de los pendientes y el resumen semanal.
 /// La URL y el token no se escriben aquí: vienen del archivo .env al compilar.
 class AjustesPage extends StatefulWidget {
   const AjustesPage({super.key});
@@ -38,7 +44,7 @@ class _AjustesPageState extends State<AjustesPage> {
 
   Future<void> _agregarPersona() async {
     final panel = context.read<PanelNotifier>();
-    setState(() => _mensajePersonal = 'Creando su pestaña…');
+    setState(() => _mensajePersonal = 'Agregando…');
     final error = await panel.agregarPersona(_nombreNuevo.text, _correoNuevo.text);
     if (!mounted) return;
     setState(() {
@@ -60,7 +66,7 @@ class _AjustesPageState extends State<AjustesPage> {
     if (!mounted) return;
     setState(() {
       _porQuitar = null;
-      _mensajePersonal = error ?? 'Se quitó a ${p.nombre}. Su pestaña sigue en la hoja.';
+      _mensajePersonal = error ?? 'Se quitó a ${p.nombre}. Sus pendientes no cambian.';
     });
   }
 
@@ -102,12 +108,23 @@ class _AjustesPageState extends State<AjustesPage> {
               const SizedBox(width: 10),
               Expanded(
                 child: Text(
-                  ajustes.servidor.isEmpty
-                      ? 'Conexión configurada en el archivo .env'
-                      : 'Conectado a ${ajustes.servidor} (configurado en el archivo .env)',
+                  ajustes.usaIntermediario
+                      ? 'Conexión a través del servidor seguro (${ajustes.servidor}). '
+                          'El token del panel no está en este dispositivo.'
+                      : (ajustes.servidor.isEmpty
+                          ? 'Conexión configurada en el archivo .env'
+                          : 'Conectado a ${ajustes.servidor} (configurado en el archivo .env)'),
                   style: TextStyle(color: esquema.onSurfaceVariant, fontSize: 13),
                 ),
               ),
+              if (ajustes.usaIntermediario)
+                TextButton(
+                  onPressed: () {
+                    Navigator.of(context).popUntil((r) => r.isFirst);
+                    ajustes.olvidarClave();
+                  },
+                  child: const Text('Cambiar clave'),
+                ),
             ],
           ),
         ),
@@ -117,7 +134,7 @@ class _AjustesPageState extends State<AjustesPage> {
     final equipo = _Tarjeta(
       icono: Icons.groups_2_outlined,
       titulo: 'Personal',
-      subtitulo: 'Cada persona nueva tiene su propia pestaña en la hoja y su color en el calendario.',
+      subtitulo: 'Cada persona tiene su color en el calendario y sus pendientes son los que tiene como responsable.',
       children: [
         for (final p in personas)
           ListTile(
@@ -198,6 +215,40 @@ class _AjustesPageState extends State<AjustesPage> {
                   Aparecer(child: sesion),
                   const SizedBox(height: 16),
                   Aparecer(retraso: 1, child: equipo),
+                  const SizedBox(height: 16),
+                  const Aparecer(
+                    retraso: 2,
+                    child: _Tarjeta(
+                      icono: Icons.tune_rounded,
+                      titulo: 'Opciones de los pendientes',
+                      subtitulo: 'Estados, prioridades y locales que se pueden elegir en todo el equipo.',
+                      children: [EditorOpciones()],
+                    ),
+                  ),
+                  const SizedBox(height: 16),
+                  const Aparecer(
+                    retraso: 3,
+                    child: _Tarjeta(
+                      icono: Icons.mark_email_unread_outlined,
+                      titulo: 'Resumen semanal por correo',
+                      subtitulo: 'Un correo el día que elijas con lo completado, lo atrasado y lo que viene.',
+                      children: [EditorAvisos()],
+                    ),
+                  ),
+                  if (kIsWeb) ...[
+                    const SizedBox(height: 16),
+                    const Aparecer(
+                      retraso: 4,
+                      child: _Tarjeta(
+                        icono: Icons.android_rounded,
+                        titulo: 'App para Android',
+                        subtitulo: 'Instálala en el teléfono: se actualiza sola cuando sale una versión nueva.',
+                        children: [_DescargaApk()],
+                      ),
+                    ),
+                  ],
+                  const SizedBox(height: 16),
+                  const _Version(),
                 ],
               ),
             ),
@@ -250,6 +301,106 @@ class _Tarjeta extends StatelessWidget {
           ],
         ),
       ),
+    );
+  }
+}
+
+/// Versión instalada y botón para buscar una nueva (solo en la APK).
+class _Version extends StatefulWidget {
+  const _Version();
+
+  @override
+  State<_Version> createState() => _VersionState();
+}
+
+class _VersionState extends State<_Version> {
+  String _mensaje = '';
+
+  Future<void> _buscar() async {
+    final a = context.read<ActualizacionNotifier>();
+    setState(() => _mensaje = 'Buscando…');
+    final m = await a.buscarAhora();
+    if (mounted) setState(() => _mensaje = m);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final a = context.watch<ActualizacionNotifier>();
+    final version = a.versionInstalada;
+    if (version == null && !a.puedeActualizarse) return const SizedBox.shrink();
+    final esquema = Theme.of(context).colorScheme;
+    return Column(
+      children: [
+        Text('Pendientes ${version ?? ''}'.trim(), style: TextStyle(color: esquema.onSurfaceVariant)),
+        if (a.puedeActualizarse)
+          TextButton.icon(
+            onPressed: a.buscando ? null : _buscar,
+            icon: const Icon(Icons.system_update_rounded, size: 18),
+            label: const Text('Buscar actualizaciones'),
+          ),
+        if (_mensaje.isNotEmpty)
+          Text(_mensaje,
+              textAlign: TextAlign.center, style: TextStyle(color: esquema.onSurfaceVariant, fontSize: 12.5)),
+      ],
+    );
+  }
+}
+
+/// Botón para descargar la última APK publicada (solo en la web).
+class _DescargaApk extends StatefulWidget {
+  const _DescargaApk();
+
+  @override
+  State<_DescargaApk> createState() => _DescargaApkState();
+}
+
+class _DescargaApkState extends State<_DescargaApk> {
+  late final Future<ApkPublicada?> _apk = context.read<ActualizacionNotifier>().apkPublicada();
+
+  Future<void> _descargar(Actualizacion apk) async {
+    final url = context.read<ActualizacionNotifier>().direccionDe(apk.archivo);
+    if (url != null) await launchUrl(url, mode: LaunchMode.externalApplication);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final esquema = Theme.of(context).colorScheme;
+    final nota = TextStyle(color: esquema.onSurfaceVariant, fontSize: 12.5);
+    return FutureBuilder<ApkPublicada?>(
+      future: _apk,
+      builder: (context, s) {
+        if (s.connectionState != ConnectionState.done) return const LinearProgressIndicator();
+        final apk = s.data;
+        final principal = apk?.principal;
+        if (s.hasError || apk == null || principal == null) {
+          return Text('No hay una versión para descargar en este momento.', style: nota);
+        }
+        final antigua = apk.antigua;
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            FilledButton.icon(
+              onPressed: () => _descargar(principal),
+              icon: const Icon(Icons.download_rounded),
+              label: Text('Descargar la APK (${[
+                apk.version,
+                principal.tamanoLegible
+              ].where((x) => x.isNotEmpty).join(' · ')})'),
+            ),
+            if (antigua != null && antigua != principal)
+              TextButton(
+                onPressed: () => _descargar(antigua),
+                child: const Text('¿Teléfono antiguo de 32 bits? Descarga esta otra'),
+              ),
+            const SizedBox(height: 8),
+            Text(
+              'Ábrela desde el teléfono. Android pedirá permitir instalar apps de este navegador una vez. '
+              'Si ya la tienes, se instala encima sin perder nada.',
+              style: nota,
+            ),
+          ],
+        );
+      },
     );
   }
 }

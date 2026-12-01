@@ -2,7 +2,23 @@
 
 App móvil para ver y editar los pendientes del personal (Mateo, Joss y quien se agregue): calendario mensual/semanal, lista con búsqueda,
 tablero por estado (arrastrar y soltar), checklist y comentarios. Usa como backend el **Panel de Pendientes**
-publicado en Google Apps Script (`doPost` con token).
+publicado en Google Apps Script: [app-script/code.gs](app-script/code.gs) es solo una API (`doPost` con token), sin
+interfaz propia. Para actualizarla se pega en *Extensiones → Apps Script* de la hoja y se implementa una nueva versión
+(*Implementar → Gestionar implementaciones → editar → Nueva versión*), así la URL `/exec` no cambia.
+
+### Dónde se guardan los datos
+
+En la hoja de cálculo, tres pestañas planas (como un CSV: solo texto, sin formato, listas desplegables ni fórmulas):
+
+| Pestaña | Una fila por | Columnas |
+|---|---|---|
+| `PENDIENTES` | pendiente | id, tarea, estado, prioridad, responsables, locales, fecha (`yyyy-mm-dd`), hora, horaFin, inicio, repite, notas, etiquetas, checklist (JSON), bloqueo (JSON), creado, actualizado |
+| `COMENTARIOS` | comentario | id, tareaId, autor, fecha, texto |
+| `HISTORIAL` | cambio anotado | tareaId, usuario, fecha, texto |
+
+Cada pendiente tiene un `id` que no cambia al renombrarlo; comentarios e historial van por ese `id`. Las reglas
+(opciones válidas, nombres únicos, horas) las aplica el Apps Script. No hay pestañas por persona: un pendiente es de
+quienes figuran como responsables. Pruebas sin Google: `node --test app-script/api.test.mjs` (hoja simulada en memoria).
 
 ## Puesta en marcha
 
@@ -29,6 +45,46 @@ Al abrir la app aparece **¿Quién eres?** con el personal registrado en el pane
 > (en la web, dentro del JavaScript que descarga el navegador). Quien tenga la app podría extraerlos: compártela
 > solo con el equipo y, si el token se filtra, genera otro con `crearTokenApi()`.
 
+## Publicación: web en Vercel y APK
+
+- **Web:** https://panel-pendientes-rust.vercel.app (proyecto `panel-pendientes` en Vercel).
+- **Intermediario** (`vercel/api/panel.js`): la web y la APK no llevan la URL `/exec` ni el token. Hablan con
+  `/api/panel`, que comprueba la **clave de equipo** y reenvía al panel con el token. URL, token y clave viven en las
+  variables de entorno de Vercel (`PANEL_URL`, `PANEL_TOKEN`, `CLAVE_EQUIPO`, marcadas como sensibles).
+- La app pide la clave de equipo una vez por dispositivo (la misma para todos; no es un login). Está en tu `.env`.
+  Para cambiarla: edítala en `.env` y en Vercel (`vercel env add CLAVE_EQUIPO production --sensitive --force`);
+  en la app, **Ajustes → Cambiar clave**.
+
+```bash
+bash tool/publicar.sh        # valida, genera las APK y despliega la web y las APK en Vercel
+bash tool/publicar.sh web    # solo la web (vuelve a subir las últimas APK publicadas)
+bash tool/publicar.sh apk    # solo las APK (reutiliza la última web compilada)
+```
+
+El script se detiene si fallan el análisis o las pruebas, o si encuentra el token, la clave o la URL del panel
+dentro de lo que va a publicar.
+
+**Firma de la APK:** `android/key.properties` y `android/pendientes-firma.jks` (fuera de git). Guarda una copia de
+los dos en un lugar seguro: sin ellos, una APK nueva no se instala encima de la anterior (habría que desinstalar).
+Antes de cada versión nueva sube `version:` en `pubspec.yaml` (p. ej. `1.3.0+6` → `1.3.1+7`): la app compara
+el número después del «+», así que si no cambia nadie verá la actualización. Sin `key.properties` el script no publica APK.
+
+### Actualizaciones de la APK desde Vercel
+
+- El script compila una APK por arquitectura (`--split-per-abi`: arm64-v8a ≈ 21 MB y armeabi-v7a ≈ 19 MB) y las sube a
+  `/apk/` junto con `/apk/ultima.json` (versión, número de compilación y archivo de cada arquitectura).
+- La app (Android) consulta `ultima.json` al abrirse y al volver al frente (como mucho cada 30 min). Si hay una versión
+  más nueva, muestra un aviso arriba; **Actualizar** descarga la APK de su arquitectura y abre el instalador de Android.
+- Android no deja instalar en silencio fuera de la Play Store: el usuario confirma cada instalación, y la primera vez
+  activa «Permitir de esta fuente» para Pendientes (la app abre ese ajuste y sigue sola al volver).
+- Con APK divididas, Flutter suma 1000 × arquitectura al `versionCode` (arm64 = 2000 + build). Por eso, después de
+  publicar APK divididas, **no vuelvas a publicar una APK universal**: tendría un `versionCode` menor y no se instalaría encima.
+- Las últimas APK publicadas se guardan en `build/ota/` (fuera de git) porque cada despliegue reemplaza todo el sitio.
+  En otra computadora, ejecuta primero `bash tool/publicar.sh` (todo) antes de usar `web`.
+- Lo nativo está en `MainActivity.kt` (canal `panel_pendientes/actualizar`) y en el `FileProvider` del manifiesto
+  (`tool/configurar_android.dart` lo agrega). El plan gratuito de Vercel admite unos 100 MB por subida: el script
+  se detiene si el sitio pasa de 95 MB.
+
 ### Protección contra subir información sensible
 
 El repositorio es público. `.gitignore` excluye `.env`, llaves y credenciales, y el hook `.githooks/pre-commit`
@@ -43,10 +99,9 @@ Android: `flutter_secure_storage` necesita `minSdkVersion 23` en `android/app/bu
 
 ## Personal dinámico
 
-La lista de personas la manda el panel. Desde **Ajustes → Personal** se agrega a alguien (se crea su pestaña en la
-hoja de cálculo y aparece con su color en filtros, calendario y formulario) o se le quita. Mateo y Joss no se pueden
-quitar. Reglas: dos o más personas del personal en un pendiente = «Compartidas»; una sola = es suya; ninguna = según la pestaña.
-Requiere la versión del `Code.gs` con `agregarPersona`/`quitarPersona`.
+La lista de personas la manda el panel. Desde **Ajustes → Personal** se agrega a alguien (aparece con su color en filtros,
+calendario y formulario) o se le quita. Mateo y Joss no se pueden
+quitar. Reglas: dos o más personas del personal en un pendiente = «Compartidas»; una sola = es suya; ninguna = «Compartidas».
 
 ## Filtros
 
@@ -65,10 +120,16 @@ un cambio en una pantalla se ve en la otra. El tablero también los usa, salvo e
 - **Franja de color** por prioridad, **modo compacto** (botón de la barra superior), enlaces tocables y @menciones en notas y comentarios.
 - **Sin conexión:** se muestra la última copia del panel; para cambiar algo hace falta conexión.
 
-Requiere el `Code.gs` nuevo (la API manda `ultimoCambio` y `bloqueo`). El script `tool/configurar_android.dart` agrega lo que `url_launcher` necesita en `AndroidManifest.xml`.
+El script `tool/configurar_android.dart` agrega lo que `url_launcher` necesita en `AndroidManifest.xml`.
 
 No incluido: notificaciones push en el teléfono, foto desde la cámara y widget de pantalla de inicio (necesitan
-configuración nativa de Android/iOS). Los recordatorios por correo los manda el panel (Ajustes del panel web).
+configuración nativa de Android/iOS).
+
+## Ajustes compartidos
+
+- **Opciones de los pendientes:** estados, prioridades y locales nuevos para todo el equipo (los de la hoja son fijos).
+- **Resumen semanal por correo:** el día y la hora que se elijan, cada persona recibe lo completado en los últimos 7 días,
+  lo atrasado y lo que vence en los próximos 7. Lo envía el Apps Script con un disparador semanal.
 
 ## Calendario: mover entre días
 

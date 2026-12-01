@@ -27,8 +27,31 @@ const _consultaVoz = '''        <intent>
         </intent>
 ''';
 
-/// Internet para hablar con el panel (Flutter solo lo pone en debug) y micrófono para agendar por voz.
-const _permisos = ['android.permission.INTERNET', 'android.permission.RECORD_AUDIO'];
+/// Internet para hablar con el panel (Flutter solo lo pone en debug), micrófono para agendar por voz e
+/// instalar paquetes para abrir el instalador con la versión nueva de la app.
+const _permisos = [
+  'android.permission.INTERNET',
+  'android.permission.RECORD_AUDIO',
+  'android.permission.REQUEST_INSTALL_PACKAGES',
+];
+
+/// Comparte con el instalador de Android la APK que la app descarga en su caché (actualizaciones).
+const _proveedorActualizaciones = '''        <provider
+            android:name="androidx.core.content.FileProvider"
+            android:authorities="\${applicationId}.actualizaciones"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data
+                android:name="android.support.FILE_PROVIDER_PATHS"
+                android:resource="@xml/rutas_actualizacion"/>
+        </provider>
+''';
+
+const rutasActualizacionXml = '''<?xml version="1.0" encoding="utf-8"?>
+<paths>
+    <cache-path name="actualizaciones" path="actualizaciones/"/>
+</paths>
+''';
 
 /// Lee el applicationId de build.gradle o build.gradle.kts.
 String? leerApplicationId(String gradle) {
@@ -37,8 +60,8 @@ String? leerApplicationId(String gradle) {
 }
 
 /// Agrega al manifiesto el enlace `panelpendientes://`, la referencia a los atajos, las consultas de
-/// `url_launcher` y del reconocimiento de voz, los permisos de internet y micrófono y el nombre
-/// visible "Pendientes". No repite lo que ya está.
+/// `url_launcher` y del reconocimiento de voz, los permisos, el proveedor de archivos para instalar
+/// actualizaciones y el nombre visible "Pendientes". No repite lo que ya está.
 String parcharManifiesto(String xml) {
   var salida = xml;
   if (!salida.contains('android:scheme="$_esquema"')) {
@@ -67,6 +90,11 @@ String parcharManifiesto(String xml) {
       final i = salida.indexOf('<application');
       salida = '${salida.substring(0, i)}<uses-permission android:name="$permiso"/>\n    ${salida.substring(i)}';
     }
+  }
+  if (!salida.contains('.actualizaciones"')) {
+    final i = salida.indexOf('</application>');
+    if (i < 0) throw const FormatException('No encontré </application> en AndroidManifest.xml.');
+    salida = '${salida.substring(0, i)}$_proveedorActualizaciones    ${salida.substring(i)}';
   }
   final app = salida.indexOf('<application');
   final etiqueta = RegExp(r'android:label="[^"]*"').firstMatch(salida.substring(app));
@@ -157,6 +185,7 @@ void main() {
   Directory('$res/values').createSync(recursive: true);
   File('$res/xml/shortcuts.xml').writeAsStringSync(atajosXml(id));
   File('$res/values/pendientes_atajos.xml').writeAsStringSync(textosXml);
+  File('$res/xml/rutas_actualizacion.xml').writeAsStringSync(rutasActualizacionXml);
   final manifiesto = File('android/app/src/main/AndroidManifest.xml');
   manifiesto.writeAsStringSync(parcharManifiesto(manifiesto.readAsStringSync()));
   stdout.writeln('Listo. applicationId: $id');

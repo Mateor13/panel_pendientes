@@ -33,7 +33,13 @@ import 'package:provider/provider.dart';
 
 /// Panel en memoria que anota los cambios de fecha.
 class _Falso
-    implements PanelRepository, PendientesEscritura, PersonalRepository, AjustesRepository, AparienciaRepository, PlantillasRepository {
+    implements
+        PanelRepository,
+        PendientesEscritura,
+        PersonalRepository,
+        AjustesRepository,
+        AparienciaRepository,
+        PlantillasRepository {
   _Falso(this.pendientes);
 
   List<Pendiente> pendientes;
@@ -42,27 +48,43 @@ class _Falso
   @override
   Future<Panel> obtenerPanel() async => Panel(
         pendientes: pendientes,
-        configuracion: const Configuracion({
-          'EQUIPO DINAMITA': OpcionesHoja(estados: ['En proceso'], prioridades: ['Medio'], locales: []),
-        }),
+        configuracion:
+            const Configuracion(listas: OpcionesHoja(estados: ['En proceso'], prioridades: ['Medio'], locales: [])),
       );
 
   @override
-  Future<void> actualizar(String tarea, CambiosPendiente c, Persona actor) async {
+  Future<Pendiente?> actualizar(String tarea, CambiosPendiente c, Persona actor) async {
     cambios[tarea] = c.fecha;
     pendientes = [for (final p in pendientes) p.tarea == tarea ? p.copyWith(fecha: c.fecha) : p];
+    return null;
   }
 
   @override
-  Future<void> agregar(NuevoPendiente nuevo, Persona actor) async {}
+  Future<Pendiente?> agregar(NuevoPendiente nuevo, Persona actor) async => null;
   @override
-  Future<void> comentar(String tarea, String texto, Persona autor) async {}
+  Future<Pendiente?> comentar(String tarea, String texto, Persona autor) async => null;
+  @override
+  Future<Map<String, String>> actualizarVarios(Map<String, CambiosPendiente> cambios, Persona actor) async {
+    for (final e in cambios.entries) {
+      await actualizar(e.key, e.value, actor);
+    }
+    return const {};
+  }
+
   @override
   Future<List<Persona>> agregarPersona(String nombre, {String correo = ''}) async => const [];
   @override
   Future<List<Persona>> quitarPersona(String nombre) async => const [];
   @override
   Conexion? leerConexion() => const Conexion(url: 'https://x/exec', token: 't');
+  @override
+  bool get usaIntermediario => false;
+  @override
+  Future<String?> leerClave() async => null;
+  @override
+  Future<void> guardarClave(String clave) async {}
+  @override
+  Future<void> olvidarClave() async {}
   @override
   Future<Persona?> leerYo() async => Persona.mateo;
   @override
@@ -89,7 +111,6 @@ Pendiente _pendiente(String tarea, DateTime fecha) => Pendiente(
       hora: '',
       horaFin: '',
       notas: '',
-      hoja: 'MATEO',
       grupo: 'Mateo',
       involucradas: const ['Mateo'],
     );
@@ -148,7 +169,8 @@ void main() {
     expect(evento, findsOneWidget);
     final gesto = await tester.startGesture(tester.getCenter(evento), kind: PointerDeviceKind.mouse);
     await tester.pump();
-    await gesto.moveTo(tester.getCenter(find.byKey(ValueKey('celda-${fechaIso(destino)}'))), timeStamp: const Duration(milliseconds: 50));
+    await gesto.moveTo(tester.getCenter(find.byKey(ValueKey('celda-${fechaIso(destino)}'))),
+        timeStamp: const Duration(milliseconds: 50));
     await tester.pump();
     await gesto.moveBy(const Offset(2, 2));
     await tester.pump();
@@ -172,5 +194,31 @@ void main() {
     await gesto.up();
     await tester.pumpAndSettle();
     expect(repo.cambios['Llamar al DJ'], destino);
+  });
+
+  testWidgets('en el teléfono, tocar un día del mes abre sus pendientes y se puede pasar al siguiente', (tester) async {
+    await _montar(tester, const Size(400, 900));
+    final hoy = soloDia(DateTime.now());
+    await tester.tap(find.byKey(ValueKey('celda-${fechaIso(hoy)}')));
+    await tester.pumpAndSettle();
+    final hoja = find.byType(BottomSheet);
+    expect(hoja, findsOneWidget);
+    expect(find.descendant(of: hoja, matching: find.text('Llamar al DJ')), findsOneWidget);
+    // En la hoja no se ofrece arrastrar (el calendario queda tapado).
+    expect(find.descendant(of: hoja, matching: find.textContaining('arrastra')), findsNothing);
+
+    await tester.tap(find.byTooltip('Día siguiente'));
+    await tester.pumpAndSettle();
+    expect(find.descendant(of: hoja, matching: find.text('Nada para este día')), findsOneWidget);
+    await tester.tap(find.byTooltip('Día anterior'));
+    await tester.pumpAndSettle();
+    expect(find.descendant(of: hoja, matching: find.text('Llamar al DJ')), findsOneWidget);
+  });
+
+  testWidgets('en escritorio, tocar un día no abre la hoja (la agenda ya está al lado)', (tester) async {
+    await _montar(tester, const Size(1500, 1100));
+    await tester.tap(find.byKey(ValueKey('celda-${fechaIso(_otroDia())}')));
+    await tester.pumpAndSettle();
+    expect(find.byType(BottomSheet), findsNothing);
   });
 }

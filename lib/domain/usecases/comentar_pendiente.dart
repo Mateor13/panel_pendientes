@@ -1,4 +1,5 @@
 import '../../core/errors/app_exception.dart';
+import '../entities/pendiente.dart';
 import '../entities/persona.dart';
 import '../repositories/pendientes_escritura.dart';
 
@@ -7,7 +8,7 @@ class ComentarPendiente {
 
   final PendientesEscritura _escritura;
 
-  Future<void> call(String tarea, String texto, Persona autor) {
+  Future<Pendiente?> call(String tarea, String texto, Persona autor) {
     if (texto.trim().isEmpty) throw const AppException('Escribe el comentario.');
     return _escritura.comentar(tarea, texto.trim(), autor);
   }

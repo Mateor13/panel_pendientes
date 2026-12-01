@@ -31,7 +31,13 @@ import 'package:provider/provider.dart';
 
 /// Panel en memoria que anota los cambios de fecha.
 class _Falso
-    implements PanelRepository, PendientesEscritura, PersonalRepository, AjustesRepository, AparienciaRepository, PlantillasRepository {
+    implements
+        PanelRepository,
+        PendientesEscritura,
+        PersonalRepository,
+        AjustesRepository,
+        AparienciaRepository,
+        PlantillasRepository {
   _Falso(this.pendientes);
 
   List<Pendiente> pendientes;
@@ -41,28 +47,43 @@ class _Falso
   @override
   Future<Panel> obtenerPanel() async => Panel(
         pendientes: pendientes,
-        configuracion: const Configuracion({
-          'MATEO': OpcionesHoja(estados: ['En proceso'], prioridades: ['Medio'], locales: ['IDV', 'AQUA', 'LDU']),
-          'EQUIPO DINAMITA': OpcionesHoja(estados: ['En proceso'], prioridades: ['Medio'], locales: ['IDV', 'AQUA', 'LDU']),
-        }),
+        configuracion: const Configuracion(
+            listas: OpcionesHoja(estados: ['En proceso'], prioridades: ['Medio'], locales: ['IDV', 'AQUA', 'LDU'])),
       );
 
   @override
-  Future<void> actualizar(String tarea, CambiosPendiente c, Persona actor) async {
+  Future<Pendiente?> actualizar(String tarea, CambiosPendiente c, Persona actor) async {
     cambios[tarea] = c.fecha;
     ultimos.add(c);
+    return null;
   }
 
   @override
-  Future<void> agregar(NuevoPendiente nuevo, Persona actor) async {}
+  Future<Pendiente?> agregar(NuevoPendiente nuevo, Persona actor) async => null;
   @override
-  Future<void> comentar(String tarea, String texto, Persona autor) async {}
+  Future<Pendiente?> comentar(String tarea, String texto, Persona autor) async => null;
+  @override
+  Future<Map<String, String>> actualizarVarios(Map<String, CambiosPendiente> cambios, Persona actor) async {
+    for (final e in cambios.entries) {
+      await actualizar(e.key, e.value, actor);
+    }
+    return const {};
+  }
+
   @override
   Future<List<Persona>> agregarPersona(String nombre, {String correo = ''}) async => const [];
   @override
   Future<List<Persona>> quitarPersona(String nombre) async => const [];
   @override
   Conexion? leerConexion() => const Conexion(url: 'https://x/exec', token: 't');
+  @override
+  bool get usaIntermediario => false;
+  @override
+  Future<String?> leerClave() async => null;
+  @override
+  Future<void> guardarClave(String clave) async {}
+  @override
+  Future<void> olvidarClave() async {}
   @override
   Future<Persona?> leerYo() async => Persona.mateo;
   @override
@@ -89,7 +110,6 @@ Pendiente _pendiente(String tarea) => const Pendiente(
       hora: '',
       horaFin: '',
       notas: '',
-      hoja: 'MATEO',
       grupo: 'Mateo',
       involucradas: ['Mateo'],
     );
@@ -149,5 +169,24 @@ void main() {
     await tester.pumpAndSettle();
     expect(repo.ultimos.last.locales, ['IDV', 'LDU']);
     expect(find.text('LDU'), findsOneWidget);
+
+    // Notas: aunque esté vacía se puede añadir.
+    await tester.tap(find.text('Toca para añadir una nota.'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField).last, 'Llevar extensiones');
+    await tester.tap(find.widgetWithText(FilledButton, 'Guardar'));
+    await tester.pumpAndSettle();
+    expect(repo.ultimos.last.notas, 'Llevar extensiones');
+    expect(find.text('Llevar extensiones'), findsOneWidget);
+
+    // Renombrar: la página sigue mostrando el pendiente con su nombre nuevo.
+    await tester.tap(find.text('Montaje'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField).last, 'Montaje escenario');
+    await tester.tap(find.widgetWithText(FilledButton, 'Guardar'));
+    await tester.pumpAndSettle();
+    expect(repo.ultimos.last.tarea, 'Montaje escenario');
+    expect(find.text('Montaje escenario'), findsOneWidget);
+    expect(find.text('Este pendiente ya no existe'), findsNothing);
   });
 }

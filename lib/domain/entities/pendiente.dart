@@ -19,7 +19,6 @@ class Pendiente {
     required this.hora,
     required this.horaFin,
     required this.notas,
-    required this.hoja,
     required this.grupo,
     this.involucradas = const [],
     this.checklist = const [],
@@ -39,10 +38,8 @@ class Pendiente {
   final String horaFin;
   final String notas;
 
-  /// Pestaña de la hoja de cálculo de la que viene (MATEO, JOSS, EQUIPO DINAMITA).
-  final String hoja;
-
-  /// Nombre de la persona dueña, o "Compartidas". Lo calcula el mapper con la lista de personal.
+  /// Nombre de la persona dueña, o "Compartidas". Lo calcula el mapper con la lista de personal
+  /// a partir de los responsables.
   final String grupo;
 
   /// Personas del personal que participan.
@@ -92,30 +89,40 @@ class Pendiente {
   int get pasosHechos => checklist.where((p) => p.hecho).length;
 
   Pendiente copyWith({
+    String? tarea,
     String? estado,
-    DateTime? fecha,
-    String? hora,
+    List<String>? responsables,
+    String? prioridad,
     String? local,
+    DateTime? fecha,
+    bool quitarFecha = false,
+    String? hora,
+    String? horaFin,
+    String? notas,
+    String? grupo,
+    List<String>? involucradas,
     List<ChecklistItem>? checklist,
+    List<String>? etiquetas,
     List<Comentario>? comentarios,
+    Bloqueo? bloqueo,
+    bool quitarBloqueo = false,
   }) =>
       Pendiente(
-        tarea: tarea,
+        tarea: tarea ?? this.tarea,
         estado: estado ?? this.estado,
-        responsables: responsables,
-        prioridad: prioridad,
+        responsables: responsables ?? this.responsables,
+        prioridad: prioridad ?? this.prioridad,
         local: local ?? this.local,
-        fecha: fecha ?? this.fecha,
+        fecha: quitarFecha ? null : (fecha ?? this.fecha),
         hora: hora ?? this.hora,
-        horaFin: horaFin,
-        notas: notas,
-        hoja: hoja,
-        grupo: grupo,
-        involucradas: involucradas,
+        horaFin: horaFin ?? this.horaFin,
+        notas: notas ?? this.notas,
+        grupo: grupo ?? this.grupo,
+        involucradas: involucradas ?? this.involucradas,
         checklist: checklist ?? this.checklist,
-        etiquetas: etiquetas,
+        etiquetas: etiquetas ?? this.etiquetas,
         comentarios: comentarios ?? this.comentarios,
         ultimoCambio: ultimoCambio,
-        bloqueo: bloqueo,
+        bloqueo: quitarBloqueo ? null : (bloqueo ?? this.bloqueo),
       );
 }

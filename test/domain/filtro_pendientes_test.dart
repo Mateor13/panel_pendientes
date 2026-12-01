@@ -23,7 +23,6 @@ Pendiente _p(
       hora: '',
       horaFin: '',
       notas: '',
-      hoja: 'MATEO',
       grupo: 'Mateo',
       etiquetas: etiquetas,
     );
@@ -42,8 +41,7 @@ void main() {
   ];
 
   test('por defecto muestra solo las abiertas', () {
-    expect(_nombres(FiltroPendientes.inicial, todos),
-        ['abierta', 'vencida', 'sin fecha', 'proxima semana']);
+    expect(_nombres(FiltroPendientes.inicial, todos), ['abierta', 'vencida', 'sin fecha', 'proxima semana']);
   });
 
   test('"Sin estado" y "Completada" se pueden combinar', () {
@@ -69,7 +67,8 @@ void main() {
     expect(_nombres(const FiltroPendientes(fechas: {FiltroFecha.semana}), todos), ['abierta']);
     expect(
       _nombres(
-        FiltroPendientes(fechas: const {FiltroFecha.rango}, desde: DateTime(2026, 11, 20), hasta: DateTime(2026, 11, 30)),
+        FiltroPendientes(
+            fechas: const {FiltroFecha.rango}, desde: DateTime(2026, 11, 20), hasta: DateTime(2026, 11, 30)),
         todos,
       ),
       ['proxima semana'],

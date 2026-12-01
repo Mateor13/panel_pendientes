@@ -1,37 +1,28 @@
 /**
- * Panel de Pendientes — versión en vivo, sin Claude.
- * Se pega en el Apps Script de la propia hoja "Pendientes"
- * (Extensiones > Apps Script). Lee y escribe las pestañas directamente.
+ * Panel de Pendientes — API para la app (web en Vercel y APK).
+ * Se pega en el Apps Script de la hoja "Pendientes" (Extensiones > Apps Script) y se implementa como
+ * aplicación web. La app habla con doPost (al final del archivo).
+ *
+ * Los datos viven en tres pestañas planas, como un CSV (texto, sin formato ni listas desplegables):
+ *   PENDIENTES   una fila por pendiente, con un id que no cambia aunque se renombre
+ *   COMENTARIOS  una fila por comentario (id, tareaId, autor, fecha, texto)
+ *   HISTORIAL    una fila por cambio anotado (tareaId, usuario, fecha, texto)
+ * A quién pertenece un pendiente lo dicen sus responsables (no hay pestañas por persona).
  */
 
-// Opciones de cada pestaña (las mismas listas desplegables que tiene la hoja).
-// Si agregas una opción nueva en la hoja, agrégala aquí también.
-var LOCALES_BASE = ['GENERAL', 'LDU', 'IDV', 'AQUA', 'ISLA KONG', 'EVE1 (SIERRA)', 'EVE2 (SIERRA)', 'EVE3 (COSTA)', 'EVE4 (COSTA)', 'EVE5 (COSTA)'];
-var LOCALES_JOSS = LOCALES_BASE.concat(['TROPI BURGER', 'KFC']);
-
-var PESTANAS_BASE = {
-  'MATEO': {
-    estados: ['No iniciada', 'En curso', 'Bloqueada', 'Completada'],
-    prioridades: ['Alta', 'Medio', 'Bajo'],
-    locales: LOCALES_BASE
-  },
-  'JOSS': {
-    estados: ['No iniciada', 'En curso', 'Bloqueada', 'Completada', 'AGENDADO'],
-    prioridades: ['Alta', 'Medio', 'Bajo', 'Próximo año'],
-    locales: LOCALES_JOSS
-  },
-  'EQUIPO DINAMITA': {
-    estados: ['No iniciada', 'En curso', 'Bloqueada', 'Completada', 'AGENDADO'],
-    prioridades: ['Alta', 'Medio', 'Bajo', 'Próximo año'],
-    locales: LOCALES_JOSS
-  }
+// Opciones con las que empezó el panel. Solo sirven de punto de partida: desde la app
+// (Ajustes → Opciones de los pendientes) se agregan, renombran, ordenan y quitan.
+var OPCIONES_INICIALES = {
+  estados: ['No iniciada', 'En curso', 'Bloqueada', 'Completada', 'AGENDADO'],
+  prioridades: ['Alta', 'Medio', 'Bajo', 'Próximo año'],
+  locales: ['GENERAL', 'LDU', 'IDV', 'AQUA', 'ISLA KONG', 'EVE1 (SIERRA)', 'EVE2 (SIERRA)', 'EVE3 (COSTA)', 'EVE4 (COSTA)',
+    'EVE5 (COSTA)', 'TROPI BURGER', 'KFC']
 };
 
 // ---------- Personal (lista editable) ----------
-// Mateo y Joss son fijos. Cada persona agregada tiene su propia pestaña (su nombre en mayúsculas).
+// Mateo y Joss son fijos. Un pendiente es de las personas del personal que figuran como responsables.
 var CLAVE_PERSONAL = 'panel_personal_v1';
 var BASE_PERSONAL = ['Mateo', 'Joss'];
-var HOJA_EQUIPO = 'EQUIPO DINAMITA';
 
 function normNombre_(s) {
   var t = String(s == null ? '' : s);
@@ -48,21 +39,6 @@ function personasExtra_() {
 
 function personal_() { return BASE_PERSONAL.concat(personasExtra_()); }
 
-function tabDe_(nombre) { return nombre === 'Mateo' ? 'MATEO' : (nombre === 'Joss' ? 'JOSS' : String(nombre).toUpperCase()); }
-
-function construirPestanas_() {
-  var o = {};
-  Object.keys(PESTANAS_BASE).forEach(function (k) { o[k] = PESTANAS_BASE[k]; });
-  personasExtra_().forEach(function (n) { o[tabDe_(n)] = PESTANAS_BASE[HOJA_EQUIPO]; });
-  return o;
-}
-var PESTANAS = construirPestanas_();
-
-// Orden de lectura: equipo, Mateo, Joss y luego el resto.
-function ordenPestanas_() {
-  return [HOJA_EQUIPO].concat(Object.keys(PESTANAS).filter(function (k) { return k !== HOJA_EQUIPO; }));
-}
-
 // "Mateo Torres" y "Mateo" cuentan como Mateo; "Anais" no cuenta como "Ana".
 function coincideNombre_(responsable, persona) {
   var r = normNombre_(responsable), q = normNombre_(persona);
@@ -73,31 +49,7 @@ function personasDe_(responsables) {
   return personal_().filter(function (p) { return (responsables || []).some(function (r) { return coincideNombre_(r, p); }); });
 }
 
-// Una sola persona del personal -> su pestaña; dos o más -> equipo; ninguna -> MATEO.
-function hojaPara_(responsables) {
-  var ps = personasDe_(responsables);
-  if (ps.length >= 2) return HOJA_EQUIPO;
-  return ps.length === 1 ? tabDe_(ps[0]) : 'MATEO';
-}
-
-function crearHojaPersona_(nombre) {
-  var ss = SpreadsheetApp.getActiveSpreadsheet(), tab = tabDe_(nombre), byName = hojasPorNombre_();
-  if (byName[tab]) return byName[tab];
-  var src = byName[HOJA_EQUIPO] || byName['MATEO'], sh;
-  if (src) {
-    sh = src.copyTo(ss);
-    sh.setName(tab);
-    var last = sh.getLastRow();
-    if (last > 2) sh.deleteRows(3, last - 2);
-    if (last >= 2) { sh.getRange(2, 1, 1, 3).clearContent(); sh.getRange(2, 5, 1, 4).clearContent(); }
-  } else {
-    sh = ss.insertSheet(tab);
-    sh.getRange(1, 1, 1, 8).setValues([['Tarea', 'Estado', 'Responsables', 'Dias restantes', 'Prioridad', 'Local', 'Fecha de entrega', 'Notas']]);
-  }
-  return sh;
-}
-
-/** Agrega una persona: crea su pestaña y guarda su correo (opcional). p = {nombre, correo?} */
+/** Agrega una persona y guarda su correo (opcional). p = {nombre, correo?} */
 function agregarPersona(p) {
   p = p || {};
   var nombre = String(p.nombre || '').replace(/\s+/g, ' ').trim();
@@ -111,84 +63,154 @@ function agregarPersona(p) {
   });
   var correo = String(p.correo || '').trim();
   if (correo && !/^[^\s@,;]+@[^\s@,;]+\.[^\s@,;]+$/.test(correo)) throw new Error('El correo no es válido.');
-  var lock = LockService.getDocumentLock();
-  if (!lock.tryLock(20000)) throw new Error('La hoja está ocupada, intenta de nuevo en un momento.');
-  try {
-    crearHojaPersona_(nombre);
-    var extra = personasExtra_();
-    extra.push(nombre);
-    PropertiesService.getScriptProperties().setProperty(CLAVE_PERSONAL, JSON.stringify(extra));
-    PESTANAS = construirPestanas_();
-    if (correo) {
-      var a = leerAjustes_();
-      a.correos[nombre] = correo;
-      PropertiesService.getScriptProperties().setProperty(CLAVE_AJUSTES, JSON.stringify(a));
-    }
-    SpreadsheetApp.flush();
-    return {personal: personal_(), hoja: tabDe_(nombre)};
-  } finally {
-    lock.releaseLock();
+  var extra = personasExtra_();
+  extra.push(nombre);
+  PropertiesService.getScriptProperties().setProperty(CLAVE_PERSONAL, JSON.stringify(extra));
+  if (correo) {
+    var a = leerAjustes_();
+    a.correos[nombre] = correo;
+    PropertiesService.getScriptProperties().setProperty(CLAVE_AJUSTES, JSON.stringify(a));
   }
+  return {personal: personal_()};
 }
 
-/** Quita a una persona agregada (Mateo y Joss no se pueden quitar). Su pestaña queda en la hoja, sin borrarse. */
+/** Quita a una persona agregada (Mateo y Joss no se pueden quitar). Sus pendientes no se tocan. */
 function quitarPersona(nombre) {
   nombre = String(nombre || '');
   var extra = personasExtra_();
   if (extra.indexOf(nombre) < 0) throw new Error('Esa persona no se puede quitar.');
   PropertiesService.getScriptProperties().setProperty(CLAVE_PERSONAL, JSON.stringify(extra.filter(function (n) { return n !== nombre; })));
-  PESTANAS = construirPestanas_();
-  return {personal: personal_(), hoja: tabDe_(nombre)};
+  return {personal: personal_()};
 }
 
-function doGet() {
-  return HtmlService.createHtmlOutputFromFile('Index')
-    .setTitle('Panel de Pendientes')
-    .addMetaTag('viewport', 'width=device-width, initial-scale=1')
-    .addMetaTag('apple-mobile-web-app-capable', 'yes')
-    .addMetaTag('mobile-web-app-capable', 'yes');
+// ---------- Opciones de los pendientes (estados, prioridades y locales) ----------
+// Una sola lista de cada tipo, editable desde la app. Se guarda en las propiedades del script; mientras
+// nadie la cambie, sale de OPCIONES_INICIALES y de lo agregado con la versión anterior.
+var CLAVE_LISTAS = 'panel_opciones_v2';
+var CLAVE_OPCIONES = 'panel_opciones_v1';   // versión anterior: solo las agregadas
+var TIPOS_OPCION = ['estados', 'prioridades', 'locales'];
+var MAX_OPCIONES = 40;
+// El panel depende de estos estados (vencidas, bloqueos, tareas que se repiten, resumen semanal).
+var ESTADOS_PROTEGIDOS = ['No iniciada', 'Bloqueada', 'Completada'];
+
+function leerJson_(clave, defecto) {
+  try { return JSON.parse(PropertiesService.getScriptProperties().getProperty(clave) || 'null') || defecto; } catch (e) { return defecto; }
 }
 
-function hojasPorNombre_() {
-  var byName = {};
-  SpreadsheetApp.getActiveSpreadsheet().getSheets().forEach(function (sh) {
-    byName[sh.getName().trim().toUpperCase()] = sh;
+function textos_(arr) {
+  return Array.isArray(arr) ? arr.filter(function (x) { return typeof x === 'string' && x; }) : [];
+}
+
+function unirSinRepetir_() {
+  var vistos = {}, out = [];
+  Array.prototype.slice.call(arguments).forEach(function (lista) {
+    lista.forEach(function (x) {
+      var k = clave_(x);
+      if (!vistos[k]) { vistos[k] = 1; out.push(x); }
+    });
   });
-  return byName;
+  return out;
 }
 
-// Devuelve los valores tal como se ven en la hoja (fechas y "Dias restantes" incluidos).
-function getData() {
-  var byName = hojasPorNombre_();
-
-  function read(name, maxRows) {
-    var sh = byName[name];
-    if (!sh) return [];
-    var rows = Math.min(sh.getLastRow(), maxRows || sh.getLastRow());
-    if (rows < 1) return [];
-    return sh.getRange(1, 1, rows, 8).getDisplayValues();
+function listas_() {
+  var guardadas = leerJson_(CLAVE_LISTAS, null);
+  var r = {};
+  if (guardadas) {
+    TIPOS_OPCION.forEach(function (t) { r[t] = textos_(guardadas[t]); });
+  } else {
+    var antes = leerJson_(CLAVE_OPCIONES, {});
+    TIPOS_OPCION.forEach(function (t) {
+      r[t] = unirSinRepetir_(OPCIONES_INICIALES[t], textos_(antes[t]));
+    });
   }
-
-  var otras = {};
-  personasExtra_().forEach(function (n) { otras[tabDe_(n)] = read(tabDe_(n)); });
-  return {
-    equipo: read('EQUIPO DINAMITA'),
-    mateo: read('MATEO'),
-    joss: read('JOSS'),
-    otras: otras,
-    personal: personal_(),
-    config: PESTANAS,
-    extras: leerExtras_(),
-    estado: leerEstado_(),
-    leido: Utilities.formatDate(new Date(), Session.getScriptTimeZone(), 'HH:mm')
-  };
+  r.estados = unirSinRepetir_(r.estados, ESTADOS_PROTEGIDOS);   // nunca faltan
+  return r;
 }
 
+
+function limpiarOpcion_(x) {
+  var v = limpiar_(x, 30);
+  if (v && (/^[=+\-@]/.test(v) || /,/.test(v))) throw new Error('«' + v + '» no puede empezar con = + - @ ni llevar comas.');
+  return v;
+}
+
+// Las apps 1.4.1 y anteriores leen las opciones de "config" (una entrada por pestaña): se les manda una sola.
+function configAnterior_(listas) {
+  return {todas: listas};
+}
+
+/**
+ * Reemplaza las listas completas (en el orden en que se muestran) y, si se renombró algo, lo cambia también
+ * en los pendientes que lo usan. o = {estados: [..], prioridades: [..], locales: [..],
+ * renombrar: [{tipo: 'estados'|'prioridades'|'locales', de, a}]}.
+ * Quitar una opción no cambia los pendientes que ya la usan.
+ */
+function guardarListas(o) {
+  o = o || {};
+  var r = {};
+  TIPOS_OPCION.forEach(function (t) {
+    r[t] = unirSinRepetir_((Array.isArray(o[t]) ? o[t] : []).map(limpiarOpcion_).filter(Boolean));
+    if (!r[t].length) throw new Error('Tiene que quedar al menos una opción en ' + t + '.');
+    if (r[t].length > MAX_OPCIONES) throw new Error('Máximo ' + MAX_OPCIONES + ' ' + t + '.');
+  });
+  var renombres = (Array.isArray(o.renombrar) ? o.renombrar : []).map(function (x) {
+    var tipo = x && x.tipo, de = limpiar_(x && x.de, 30), a = limpiarOpcion_(x && x.a);
+    if (TIPOS_OPCION.indexOf(tipo) < 0 || !de || !a) throw new Error('Cambio de nombre no válido.');
+    if (tipo === 'estados' && ESTADOS_PROTEGIDOS.some(function (e) { return clave_(e) === clave_(de); })) {
+      throw new Error('El estado «' + de + '» no se puede renombrar.');
+    }
+    return {tipo: tipo, de: de, a: a};
+  });
+  ESTADOS_PROTEGIDOS.forEach(function (e) {
+    if (!r.estados.some(function (x) { return clave_(x) === clave_(e); })) throw new Error('El estado «' + e + '» no se puede quitar.');
+  });
+  return conLock_(function () {
+    var cambiados = renombres.length ? renombrarEnPendientes_(renombres) : 0;
+    PropertiesService.getScriptProperties().setProperty(CLAVE_LISTAS, JSON.stringify(r));
+    return {config: configAnterior_(r), listas: r, protegidas: ESTADOS_PROTEGIDOS, pendientesCambiados: cambiados};
+  });
+}
+
+// Cambia el nombre de opciones en las columnas estado, prioridad y locales de PENDIENTES.
+// Una lectura y, si algo cambió, una escritura. Devuelve cuántos pendientes cambiaron.
+function renombrarEnPendientes_(renombres) {
+  var sh = hojaPlana_(HOJA_DATOS, COLUMNAS), n = sh.getLastRow();
+  if (n < 2) return 0;
+  var rango = sh.getRange(2, 1, n - 1, COLUMNAS.length), valores = rango.getValues(), cambiados = 0;
+  var columnas = {estados: COL.estado, prioridades: COL.prioridad, locales: COL.locales};
+  valores.forEach(function (f) {
+    var cambio = false;
+    TIPOS_OPCION.forEach(function (tipo) {
+      var mios = renombres.filter(function (x) { return x.tipo === tipo; });
+      var antes = texto_(f[columnas[tipo]]);
+      if (!mios.length || !antes) return;
+      var partes = tipo === 'locales' ? nombres_(antes) : [antes];
+      var nuevas = partes.map(function (v) {
+        for (var j = 0; j < mios.length; j++) if (clave_(v) === clave_(mios[j].de)) return mios[j].a;
+        return v;
+      });
+      var despues = unirSinRepetir_(nuevas).join(', ');
+      if (despues !== partes.join(', ')) { f[columnas[tipo]] = despues; cambio = true; }
+    });
+    if (cambio) cambiados++;
+  });
+  if (cambiados) { rango.setNumberFormat('@'); rango.setValues(valores.map(function (f) { return f.map(texto_); })); }
+  return cambiados;
+}
+
+// ---------- Utilidades ----------
 function limpiar_(s, max) {
   return String(s == null ? '' : s).replace(/\s+/g, ' ').trim().slice(0, max);
 }
 
-// Un texto que empieza con = + - @ se guardaría como fórmula: se fuerza a texto.
+// Notas: se conservan los saltos de línea (sin líneas vacías de más).
+function limpiarNotas_(s) {
+  return String(s == null ? '' : s).replace(/\r/g, '').split('\n')
+    .map(function (l) { return l.replace(/[ \t]+/g, ' ').trim(); }).join('\n')
+    .replace(/\n{3,}/g, '\n\n').trim().slice(0, 2000);
+}
+
+// Un texto que empieza con = + - @ se guardaría como fórmula: se fuerza a texto (y texto_ lo quita al leer).
 function seguro_(s) {
   return /^[=+\-@]/.test(s) ? "'" + s : s;
 }
@@ -197,72 +219,26 @@ function clave_(s) {
   return String(s).toLowerCase().replace(/\s+/g, ' ').trim();
 }
 
-// Escribe la fecha de entrega y comprueba que la celda la muestre (d/M/yyyy).
-// - Si la columna es de tipo texto ("@"), se escribe el texto d/M/yyyy.
-// - Si es de fecha, se escribe una fecha real; si Google no la acepta o la celda queda vacía
-//   o con un número raro, se prueba con texto d/M/yyyy y por último con el número de serie.
-function escribirFecha_(celda, fecha) {
-  var texto = fecha.getDate() + '/' + (fecha.getMonth() + 1) + '/' + fecha.getFullYear();
-  var serie = Math.round((Date.UTC(fecha.getFullYear(), fecha.getMonth(), fecha.getDate()) - Date.UTC(1899, 11, 30)) / 86400000);
-  var esTexto = false;
-  try { esTexto = celda.getNumberFormat() === '@'; } catch (e0) { /* sin dato: se prueba de las dos formas */ }
-  if (!esTexto) {
-    try { celda.setNumberFormat('d/M/yyyy'); } catch (e) { /* formato propio de la columna de la tabla: se respeta */ }
-  }
-  var intentos = esTexto
-    ? [function () { celda.setValue(texto); }]
-    : [function () { celda.setValue(fecha); }, function () { celda.setValue(texto); }, function () { celda.setValue(serie); }];
-  var ultimoError = null;
-  for (var i = 0; i < intentos.length; i++) {
-    try {
-      intentos[i]();
-      SpreadsheetApp.flush();
-      if (/^\d{1,2}\/\d{1,2}\/\d{4}$/.test(String(celda.getDisplayValue()).trim())) return;
-    } catch (err) {
-      ultimoError = err;
-    }
-  }
-  // Ningún intento dejó la fecha visible: se deja como texto, que al menos se ve.
-  try {
-    celda.setValue(texto);
-  } catch (e3) {
-    throw new Error('No pude escribir la fecha en ' + celda.getSheet().getName() + '!' + celda.getA1Notation() + ': ' + (ultimoError || e3).message);
-  }
+function nombres_(s) {
+  return String(s || '').split(/[,;]/).map(function (x) { return x.trim(); }).filter(Boolean);
 }
 
-// Lo que el usuario dejó a medias en el panel (borrador del formulario y preferencias de vista),
-// para que no se pierda al recargar. Se guarda por usuario.
-var CLAVE_ESTADO = 'panel_estado_v1';
-
-function guardarEstado(texto) {
-  texto = String(texto == null ? '' : texto);
-  if (texto.length > 8500) return false;
-  try { JSON.parse(texto); } catch (e) { return false; }
-  try {
-    PropertiesService.getUserProperties().setProperty(CLAVE_ESTADO, texto);
-    return true;
-  } catch (e2) {
-    return false;
-  }
+function nuevoId_() {
+  return Utilities.getUuid().replace(/-/g, '').slice(0, 12);
 }
 
-function leerEstado_() {
-  try { return PropertiesService.getUserProperties().getProperty(CLAVE_ESTADO) || ''; } catch (e) { return ''; }
+function ahoraTxt_() {
+  return Utilities.formatDate(new Date(), SpreadsheetApp.getActiveSpreadsheet().getSpreadsheetTimeZone(), "yyyy-MM-dd'T'HH:mm");
 }
 
-// ---------- Hora y checklist ----------
-// ---------- Datos extra por tarea ----------
-// Se guardan en una pestaña aparte (PANEL_EXTRA), una fila por tarea, para no tocar las columnas
-// de las tablas MATEO / JOSS / EQUIPO DINAMITA. La tarea se identifica por su nombre.
-// Columnas: Clave | Tarea | Hora | Checklist (JSON) | Datos (JSON: hora fin, inicio, repetición,
-// etiquetas, bloqueo, comentarios, historial).
-var HOJA_EXTRA = 'PANEL_EXTRA';
-var MAX_CHECK = 30;
-var MAX_COM = 60;
-var MAX_HIS = 40;
-var MAX_TAGS = 8;
+function conLock_(fn) {
+  var lock = LockService.getDocumentLock();
+  if (!lock.tryLock(20000)) throw new Error('La hoja está ocupada, intenta de nuevo en un momento.');
+  try { return fn(); } finally { lock.releaseLock(); }
+}
+
+// ---------- Fechas, horas y repetición ----------
 var RECS = ['diaria', 'laborables', 'semanal', 'quincenal', 'mensual'];
-var COLS_EXTRA = 5;
 
 function horaNorm_(s) {
   var m = /^(\d{1,2}):(\d{2})(?::\d{2})?\s*([AaPp]\.?[Mm]\.?)?$/.exec(String(s == null ? '' : s).trim());
@@ -290,6 +266,53 @@ function isoValido_(s) {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(s)) throw new Error('Fecha no válida.');
   return s;
 }
+
+function parseTexto_(s) {   // 'd/M/yyyy' o 'yyyy-MM-dd' -> Date local, o null
+  s = String(s == null ? '' : s).trim();
+  var m = /^(\d{1,2})\/(\d{1,2})\/(\d{4})$/.exec(s);
+  if (m) return new Date(+m[3], +m[2] - 1, +m[1]);
+  m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(s);
+  return m ? new Date(+m[1], +m[2] - 1, +m[3]) : null;
+}
+
+function isoDe_(d) {
+  return d.getFullYear() + '-' + ('0' + (d.getMonth() + 1)).slice(-2) + '-' + ('0' + d.getDate()).slice(-2);
+}
+
+function sumarDias_(d, n) { return new Date(d.getFullYear(), d.getMonth(), d.getDate() + n); }
+
+function fmtFecha_(iso) {
+  var d = parseTexto_(iso);
+  return d ? d.getDate() + '/' + (d.getMonth() + 1) + '/' + d.getFullYear() : 'sin fecha';
+}
+
+function siguiente_(d, rec) {
+  if (rec === 'diaria') return sumarDias_(d, 1);
+  if (rec === 'semanal') return sumarDias_(d, 7);
+  if (rec === 'quincenal') return sumarDias_(d, 14);
+  if (rec === 'laborables') {
+    var x = sumarDias_(d, 1);
+    while (x.getDay() === 0 || x.getDay() === 6) x = sumarDias_(x, 1);
+    return x;
+  }
+  if (rec === 'mensual') {
+    var y = d.getFullYear(), m = d.getMonth() + 1, dia = d.getDate();
+    var ult = new Date(y, m + 1, 0).getDate();
+    return new Date(y, m, Math.min(dia, ult));
+  }
+  return d;
+}
+
+// Próxima fecha de una tarea repetitiva: la primera posterior a la actual que no quede en el pasado.
+function proximaFecha_(base, rec, hoy) {
+  var d = siguiente_(base, rec), n = 0;
+  while (d < hoy && n++ < 500) d = siguiente_(d, rec);
+  return d;
+}
+
+// ---------- Checklist, etiquetas, bloqueo ----------
+var MAX_CHECK = 30;
+var MAX_TAGS = 8;
 
 // Acepta el formato actual {t, ok, f?} y también formatos anteriores, para no perder pasos ya guardados:
 // textos sueltos ("[x] Comprar", "✓ Comprar", "Comprar") y objetos {texto|text|nombre|titulo, hecho|done|checked|listo}.
@@ -329,11 +352,12 @@ function listaDeCelda_(texto) {
   return texto.split(/\r?\n|;/).map(function (l) { return l.trim(); }).filter(Boolean);
 }
 
+// Las etiquetas se guardan separadas por comas: una etiqueta no puede llevar comas.
 function limpiarTags_(arr) {
   if (!Array.isArray(arr)) return [];
   var vistos = {}, out = [];
   arr.forEach(function (t) {
-    t = limpiar_(String(t == null ? '' : t).replace(/^#/, ''), 24);
+    t = limpiar_(String(t == null ? '' : t).replace(/^#/, '').replace(/,/g, ' '), 24);
     var k = t.toLowerCase();
     if (t && !vistos[k] && out.length < MAX_TAGS) { vistos[k] = 1; out.push(t); }
   });
@@ -349,525 +373,372 @@ function limpiarBloqueo_(b) {
   return o;
 }
 
-function limpiarCom_(arr) {
-  if (!Array.isArray(arr)) return [];
-  return arr.slice(-MAX_COM).map(function (x) {
-    return {u: limpiar_(x && x.u, 20), t: String((x && x.t) || '').replace(/\s+/g, ' ').trim().slice(0, 500), f: limpiar_(x && x.f, 16)};
-  }).filter(function (x) { return x.t; });
-}
+// ---------- Pestañas planas ----------
+var HOJA_DATOS = 'PENDIENTES';
+var HOJA_COMENTARIOS = 'COMENTARIOS';
+var HOJA_HISTORIAL = 'HISTORIAL';
+var COLUMNAS = ['id', 'tarea', 'estado', 'prioridad', 'responsables', 'locales', 'fecha', 'hora', 'horaFin', 'inicio',
+  'repite', 'notas', 'etiquetas', 'checklist', 'bloqueo', 'creado', 'actualizado'];
+var COL = {};
+COLUMNAS.forEach(function (c, i) { COL[c] = i; });
+var COLS_COMENTARIOS = ['id', 'tareaId', 'autor', 'fecha', 'texto'];
+var COLS_HISTORIAL = ['tareaId', 'usuario', 'fecha', 'texto'];
+var MAX_COMENTARIO = 500;
 
-function limpiarHis_(arr) {
-  if (!Array.isArray(arr)) return [];
-  return arr.slice(-MAX_HIS).map(function (x) {
-    return {u: limpiar_(x && x.u, 20), x: limpiar_(x && x.x, 200), f: limpiar_(x && x.f, 16)};
-  }).filter(function (x) { return x.x; });
-}
-
-function limpiarDatos_(d) {
-  d = d || {};
-  var o = {};
-  var hf = horaNorm_(d.hf); if (hf) o.hf = hf;
-  if (/^\d{4}-\d{2}-\d{2}$/.test(String(d.ini || ''))) o.ini = String(d.ini);
-  if (RECS.indexOf(d.rec) >= 0) o.rec = d.rec;
-  var tg = limpiarTags_(d.tags); if (tg.length) o.tags = tg;
-  var b = limpiarBloqueo_(d.blq); if (b) o.blq = b;
-  var cm = limpiarCom_(d.com); if (cm.length) o.com = cm;
-  var hs = limpiarHis_(d.his); if (hs.length) o.his = hs;
-  return o;
-}
-
-function hojaExtra_(crear) {
-  var ss = SpreadsheetApp.getActiveSpreadsheet();
-  var sh = ss.getSheetByName(HOJA_EXTRA);
-  if (!sh && crear) {
-    sh = ss.insertSheet(HOJA_EXTRA);
-    sh.getRange(1, 1, 1, COLS_EXTRA).setValues([['Clave', 'Tarea', 'Hora', 'Checklist', 'Datos']]);
-    try { sh.getRange(1, 1, sh.getMaxRows(), COLS_EXTRA).setNumberFormat('@'); } catch (e) { /* texto plano: cosmético */ }
-    try { sh.getRange(1, 1, 1, COLS_EXTRA).setFontWeight('bold'); } catch (e2) { /* cosmético */ }
-  } else if (sh && crear && sh.getMaxColumns() < COLS_EXTRA) {
-    sh.insertColumnsAfter(sh.getMaxColumns(), COLS_EXTRA - sh.getMaxColumns());
-  }
-  if (sh && crear && !String(sh.getRange(1, 5).getValue())) {
-    try { sh.getRange(1, 5).setNumberFormat('@').setValue('Datos').setFontWeight('bold'); } catch (e3) { /* cosmético */ }
-  }
+// La pestaña con ese nombre; si no existe, la crea con su encabezado y todo como texto plano
+// (así Sheets no convierte fechas, horas ni números).
+function hojaPlana_(nombre, columnas) {
+  var ss = SpreadsheetApp.getActiveSpreadsheet(), sh = ss.getSheetByName(nombre);
+  if (sh) return sh;
+  sh = ss.insertSheet(nombre);
+  sh.getRange(1, 1, sh.getMaxRows(), columnas.length).setNumberFormat('@');
+  sh.getRange(1, 1, 1, columnas.length).setValues([columnas]).setFontWeight('bold');
+  sh.setFrozenRows(1);
   return sh;
 }
 
-function extraDeFila_(f) {
-  var c = [], d = {};
-  c = listaDeCelda_(f[3]);
-  try { d = JSON.parse(f[4] || '{}'); } catch (e2) { d = {}; }
-  return {h: horaNorm_(f[2]), c: limpiarLista_(c), d: limpiarDatos_(d)};
+// Escribe filas a partir de `desde` (agregando filas a la pestaña si hace falta), siempre como texto.
+function escribirFilas_(sh, desde, filas) {
+  if (!filas.length) return;
+  var hasta = desde + filas.length - 1;
+  if (hasta > sh.getMaxRows()) sh.insertRowsAfter(sh.getMaxRows(), hasta - sh.getMaxRows());
+  var r = sh.getRange(desde, 1, filas.length, filas[0].length);
+  r.setNumberFormat('@');
+  r.setValues(filas);
 }
 
-// {clave: {h, c:[{t, ok, f?}], hf?, ini?, rec?, tags?, blq?, com?, his?}}
-function leerExtras_() {
-  var out = {};
-  try {
-    var sh = hojaExtra_(false);
-    if (!sh || sh.getLastRow() < 2) return out;
-    var cols = Math.min(COLS_EXTRA, sh.getLastColumn());
-    sh.getRange(2, 1, sh.getLastRow() - 1, COLS_EXTRA).getDisplayValues().forEach(function (f) {
-      var k = clave_(f[0]);
-      if (!k) return;
-      var e = extraDeFila_(f);
-      var o = {h: e.h, c: e.c};
-      Object.keys(e.d).forEach(function (n) { o[n] = e.d[n]; });
-      out[k] = o;
+function agregarFilas_(sh, filas) { escribirFilas_(sh, sh.getLastRow() + 1, filas); }
+
+// Valor de una celda como texto. Quita la comilla que pone seguro_ y convierte fechas (por si alguien
+// escribió a mano en la hoja).
+function texto_(v) {
+  if (v instanceof Date) return isoDe_(v);
+  var s = String(v == null ? '' : v);
+  return /^'[=+\-@]/.test(s) ? s.slice(1) : s;
+}
+
+function json_(s, defecto) {
+  try { return s ? JSON.parse(s) : defecto; } catch (e) { return defecto; }
+}
+
+// Fila de PENDIENTES -> pendiente (campos internos).
+function filaATarea_(f) {
+  var g = function (c) { return texto_(f[COL[c]]).trim(); };
+  var fecha = parseTexto_(g('fecha'));
+  var ini = parseTexto_(g('inicio'));
+  return {
+    id: g('id'), tarea: g('tarea'), estado: g('estado'), prioridad: g('prioridad'), resp: nombres_(g('responsables')),
+    locales: nombres_(g('locales')).join(', '), fecha: fecha ? isoDe_(fecha) : '', hora: horaNorm_(g('hora')),
+    horaFin: horaNorm_(g('horaFin')), inicio: ini ? isoDe_(ini) : '', repite: RECS.indexOf(g('repite')) >= 0 ? g('repite') : '',
+    notas: texto_(f[COL.notas]), tags: limpiarTags_(nombres_(g('etiquetas'))), c: limpiarLista_(listaDeCelda_(g('checklist'))),
+    blq: limpiarBloqueo_(json_(g('bloqueo'), null)), creado: g('creado'), actualizado: g('actualizado')
+  };
+}
+
+// Pendiente -> fila de PENDIENTES (todo texto).
+function tareaAFila_(t) {
+  var f = [];
+  f[COL.id] = t.id; f[COL.tarea] = seguro_(t.tarea); f[COL.estado] = t.estado; f[COL.prioridad] = t.prioridad;
+  f[COL.responsables] = seguro_(t.resp.join(', ')); f[COL.locales] = t.locales; f[COL.fecha] = t.fecha;
+  f[COL.hora] = t.hora; f[COL.horaFin] = t.horaFin; f[COL.inicio] = t.inicio; f[COL.repite] = t.repite;
+  f[COL.notas] = seguro_(t.notas); f[COL.etiquetas] = t.tags.join(', ');
+  f[COL.checklist] = t.c.length ? JSON.stringify(t.c) : ''; f[COL.bloqueo] = t.blq ? JSON.stringify(t.blq) : '';
+  f[COL.creado] = t.creado; f[COL.actualizado] = t.actualizado;
+  return f.map(function (x) { return x == null ? '' : String(x); });
+}
+
+// Todos los pendientes (con su número de fila en `fila`). Una sola lectura.
+function leerPendientes_() {
+  var sh = hojaPlana_(HOJA_DATOS, COLUMNAS), n = sh.getLastRow(), out = [];
+  if (n >= 2) {
+    sh.getRange(2, 1, n - 1, COLUMNAS.length).getValues().forEach(function (f, i) {
+      var t = filaATarea_(f);
+      if (!t.tarea) return;
+      t.fila = i + 2;
+      out.push(t);
     });
-  } catch (err) {
-    return {};
   }
+  return {sh: sh, tareas: out};
+}
+
+// Busca por id o, si no viene, por nombre (sin distinguir mayúsculas).
+function buscar_(tareas, id, nombre) {
+  var k = clave_(nombre || '');
+  for (var i = 0; i < tareas.length; i++) {
+    if (id ? tareas[i].id === id : clave_(tareas[i].tarea) === k) return tareas[i];
+  }
+  return null;
+}
+
+// {tareaId: [{u, t, f}]}, en orden.
+function leerComentarios_() {
+  var sh = hojaPlana_(HOJA_COMENTARIOS, COLS_COMENTARIOS), n = sh.getLastRow(), out = {};
+  if (n < 2) return out;
+  sh.getRange(2, 1, n - 1, COLS_COMENTARIOS.length).getValues().forEach(function (f) {
+    var id = texto_(f[1]), t = texto_(f[4]);
+    if (!id || !t) return;
+    (out[id] = out[id] || []).push({u: texto_(f[2]), t: t, f: texto_(f[3])});
+  });
   return out;
 }
 
-// Diagnóstico: ejecútalo desde el editor y mira el registro. Dice cuántas filas de PANEL_EXTRA
-// tienen checklist y cuántos pasos se leen de ellas (sin mostrar su contenido).
-function diagnosticarChecklist() {
-  var sh = hojaExtra_(false);
-  if (!sh || sh.getLastRow() < 2) { Logger.log('No existe la pestaña ' + HOJA_EXTRA + ' o está vacía.'); return; }
-  var filas = sh.getRange(2, 1, sh.getLastRow() - 1, Math.min(COLS_EXTRA, sh.getLastColumn())).getDisplayValues();
-  var conTexto = 0, conPasos = 0, pasos = 0, formatos = {};
-  filas.forEach(function (f) {
-    var celda = String(f[3] || '').trim();
-    if (!celda) return;
-    conTexto++;
-    var forma;
-    try { var v = JSON.parse(celda); forma = Array.isArray(v) ? 'lista de ' + (v.length ? typeof v[0] + (v[0] && typeof v[0] === 'object' ? ' {' + Object.keys(v[0]).join(',') + '}' : '') : 'nada') : typeof v; }
-    catch (e) { forma = 'texto (no JSON)'; }
-    formatos[forma] = (formatos[forma] || 0) + 1;
-    var n = limpiarLista_(listaDeCelda_(celda)).length;
-    if (n) { conPasos++; pasos += n; }
+// {tareaId: [{u, x, f}]}, en orden.
+function leerHistorial_() {
+  var sh = hojaPlana_(HOJA_HISTORIAL, COLS_HISTORIAL), n = sh.getLastRow(), out = {};
+  if (n < 2) return out;
+  sh.getRange(2, 1, n - 1, COLS_HISTORIAL.length).getValues().forEach(function (f) {
+    var id = texto_(f[0]);
+    if (!id) return;
+    (out[id] = out[id] || []).push({u: texto_(f[1]), f: texto_(f[2]), x: texto_(f[3])});
   });
-  Logger.log('Filas en ' + HOJA_EXTRA + ': ' + filas.length + ' · columnas: ' + sh.getLastColumn());
-  Logger.log('Filas con algo en la columna Checklist: ' + conTexto + ' · formatos: ' + JSON.stringify(formatos));
-  Logger.log('Se leen ' + pasos + ' pasos en ' + conPasos + ' tareas.');
+  return out;
 }
 
-function filaExtra_(sh, clave) {
-  var last = sh.getLastRow();
-  var vacio = {fila: 0, h: '', c: [], d: {}};
-  if (last < 2) return vacio;
-  var datos = sh.getRange(2, 1, last - 1, COLS_EXTRA).getDisplayValues();
-  for (var i = 0; i < datos.length; i++) {
-    if (clave_(datos[i][0]) === clave) {
-      var e = extraDeFila_(datos[i]);
-      return {fila: i + 2, h: e.h, c: e.c, d: e.d};
-    }
+function anotar_(tareaId, usuario, textos, cuando) {
+  if (!textos.length) return;
+  agregarFilas_(hojaPlana_(HOJA_HISTORIAL, COLS_HISTORIAL), textos.map(function (x) { return [tareaId, usuario, cuando, seguro_(x)]; }));
+}
+
+// Pendiente en el formato de la API (el que lee la app).
+function tareaJson_(t, comentarios) {
+  return {
+    id: t.id, tarea: t.tarea, estado: t.estado, responsables: t.resp, prioridad: t.prioridad, local: t.locales,
+    fecha: t.fecha, hora: t.hora, horaFin: t.horaFin, notas: t.notas,
+    checklist: t.c, etiquetas: t.tags, comentarios: comentarios || [],
+    ultimoCambio: String(t.actualizado || '').slice(0, 10),
+    bloqueo: t.blq ? {m: t.blq.m || '', q: t.blq.q || '', d: t.blq.d || ''} : null
+  };
+}
+
+// ---------- Versión del formato de PENDIENTES ----------
+// Versión 2: sin la columna "hoja" (la pestaña de origen). Al pasar a la 2, los pendientes sin nadie del
+// personal entre sus responsables reciben a la persona de su pestaña, para que sigan siendo suyos.
+var CLAVE_ESQUEMA = 'panel_esquema';
+var ESQUEMA = 2;
+
+function asegurarDatos_() {
+  var props = PropertiesService.getScriptProperties();
+  if (Number(props.getProperty(CLAVE_ESQUEMA)) >= ESQUEMA) return null;
+  return conLock_(function () {
+    if (Number(props.getProperty(CLAVE_ESQUEMA)) >= ESQUEMA) return null;   // otra petición lo hizo
+    var r = quitarColumnaHoja_();
+    hojaPlana_(HOJA_COMENTARIOS, COLS_COMENTARIOS);
+    hojaPlana_(HOJA_HISTORIAL, COLS_HISTORIAL);
+    props.setProperty(CLAVE_ESQUEMA, String(ESQUEMA));
+    return r;
+  });
+}
+
+// Dueño de cada pestaña anterior: MATEO -> Mateo, EQUIPO DINAMITA -> todo el personal base, etc.
+function duenosDePestana_(pestana) {
+  var p = String(pestana || '').trim().toUpperCase();
+  if (p === 'EQUIPO DINAMITA') return BASE_PERSONAL.slice();
+  return personal_().filter(function (n) { return n.toUpperCase() === p; });
+}
+
+function quitarColumnaHoja_() {
+  var sh = hojaPlana_(HOJA_DATOS, COLUMNAS.slice(0, COL.creado).concat(['hoja'], COLUMNAS.slice(COL.creado)));
+  var ancho = sh.getLastColumn(), n = sh.getLastRow();
+  var encabezado = sh.getRange(1, 1, 1, ancho).getValues()[0].map(texto_);
+  var iHoja = encabezado.indexOf('hoja'), iResp = encabezado.indexOf('responsables'), asignados = 0;
+  if (iHoja < 0) return {asignados: 0};
+  if (n >= 2 && iResp >= 0) {
+    var rango = sh.getRange(2, 1, n - 1, ancho), filas = rango.getValues();
+    filas.forEach(function (f) {
+      var resp = nombres_(texto_(f[iResp]));
+      if (!texto_(f[1]).trim() || personasDe_(resp).length) return;
+      var duenos = duenosDePestana_(texto_(f[iHoja]));
+      if (!duenos.length) return;
+      f[iResp] = seguro_(resp.concat(duenos).join(', '));
+      asignados++;
+    });
+    if (asignados) { rango.setNumberFormat('@'); rango.setValues(filas.map(function (f) { return f.map(function (x) { return String(x == null ? '' : x); }); })); }
   }
-  return vacio;
+  sh.deleteColumn(iHoja + 1);
+  return {asignados: asignados};
 }
 
-function ahoraTxt_() {
-  return Utilities.formatDate(new Date(), SpreadsheetApp.getActiveSpreadsheet().getSpreadsheetTimeZone(), "yyyy-MM-dd'T'HH:mm");
+// ---------- Pendientes ----------
+function validarOpcion_(lista, valor, que) {
+  if (lista.indexOf(valor) < 0) throw new Error(que + ' no válido: «' + valor + '».');
+  return valor;
+}
+
+function responsablesDe_(lista) {
+  var r = (lista || []).map(function (x) { return limpiar_(x, 40).replace(/,/g, ' '); }).filter(Boolean).slice(0, 6);
+  if (!r.length) throw new Error('Indica al menos un responsable.');
+  return r;
 }
 
 /**
- * Guarda los extras de una tarea. campos: {h, c, hf, ini, rec, tags, blq, com, his, anota: {u, x: [textos]}}
- * Lo que no viene (undefined) no se toca. Si todo queda vacío, se borra la fila.
- */
-function guardarExtra_(tarea, campos) {
-  var clave = clave_(tarea);
-  var sh = hojaExtra_(true);
-  var act = filaExtra_(sh, clave);
-  var h = 'h' in campos ? campos.h : act.h;
-  var c = 'c' in campos ? campos.c : act.c;
-  var d = {};
-  Object.keys(act.d).forEach(function (k) { d[k] = act.d[k]; });
-  ['hf', 'ini', 'rec', 'tags', 'blq', 'com', 'his'].forEach(function (k) { if (k in campos) d[k] = campos[k]; });
-  if (campos.anota && campos.anota.x && campos.anota.x.length) {
-    var his = (d.his || []).slice();
-    var f = ahoraTxt_();
-    campos.anota.x.forEach(function (x) { his.push({u: campos.anota.u || '', x: x, f: f}); });
-    d.his = his;
-  }
-  d = limpiarDatos_(d);
-  var cJson = c && c.length ? JSON.stringify(c) : '';
-  var dJson = Object.keys(d).length ? JSON.stringify(d) : '';
-  if (!h && !cJson && !dJson) {
-    if (act.fila) sh.deleteRow(act.fila);
-    return;
-  }
-  var fila = act.fila || (sh.getLastRow() + 1);
-  if (fila > sh.getMaxRows()) sh.insertRowAfter(sh.getMaxRows());
-  var r = sh.getRange(fila, 1, 1, COLS_EXTRA);
-  try { r.setNumberFormat('@'); } catch (e) { /* ya es texto */ }
-  r.setValues([[clave, limpiar_(tarea, 200), h || '', cJson, dJson]]);
-}
-
-function renombrarExtra_(viejo, nuevo) {
-  var sh = hojaExtra_(false);
-  if (!sh) return;
-  var act = filaExtra_(sh, clave_(viejo));
-  if (!act.fila) return;
-  sh.getRange(act.fila, 1, 1, 2).setValues([[clave_(nuevo), limpiar_(nuevo, 200)]]);
-}
-
-// ---------- Fechas y repetición ----------
-function parseTexto_(s) {   // 'd/M/yyyy' o 'yyyy-MM-dd' -> Date local, o null
-  s = String(s == null ? '' : s).trim();
-  var m = /^(\d{1,2})\/(\d{1,2})\/(\d{4})$/.exec(s);
-  if (m) return new Date(+m[3], +m[2] - 1, +m[1]);
-  m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(s);
-  return m ? new Date(+m[1], +m[2] - 1, +m[3]) : null;
-}
-
-function isoDe_(d) {
-  return d.getFullYear() + '-' + ('0' + (d.getMonth() + 1)).slice(-2) + '-' + ('0' + d.getDate()).slice(-2);
-}
-
-function sumarDias_(d, n) { return new Date(d.getFullYear(), d.getMonth(), d.getDate() + n); }
-
-function siguiente_(d, rec) {
-  if (rec === 'diaria') return sumarDias_(d, 1);
-  if (rec === 'semanal') return sumarDias_(d, 7);
-  if (rec === 'quincenal') return sumarDias_(d, 14);
-  if (rec === 'laborables') {
-    var x = sumarDias_(d, 1);
-    while (x.getDay() === 0 || x.getDay() === 6) x = sumarDias_(x, 1);
-    return x;
-  }
-  if (rec === 'mensual') {
-    var y = d.getFullYear(), m = d.getMonth() + 1, dia = d.getDate();
-    var ult = new Date(y, m + 1, 0).getDate();
-    return new Date(y, m, Math.min(dia, ult));
-  }
-  return d;
-}
-
-// Próxima fecha de una tarea repetitiva: la primera posterior a la actual que no quede en el pasado.
-function proximaFecha_(base, rec, hoy) {
-  var d = siguiente_(base, rec), n = 0;
-  while (d < hoy && n++ < 500) d = siguiente_(d, rec);
-  return d;
-}
-
-/**
- * Agrega un pendiente al final de la pestaña elegida.
- * p = {hoja, tarea, estado, prioridad, responsables: [..], locales: [..], fecha: 'yyyy-mm-dd', notas,
- *      hora, horaFin, inicio, repite, etiquetas: [..], bloqueo: {m, q}, checklist, actor}
- * Usa la primera fila vacía de la tabla si la hay; si no, agrega una fila nueva
- * copiando formato, lista desplegable y la fórmula de "Dias restantes" de la fila anterior.
+ * Agrega un pendiente.
+ * p = {tarea, estado, prioridad, responsables: [..], locales: [..], fecha: 'yyyy-mm-dd', notas,
+ *      hora, horaFin, inicio, repite, etiquetas: [..], bloqueo: {m, q, d}, checklist, actor}
  */
 function agregarPendiente(p) {
   p = p || {};
-  if (!p.hoja) p.hoja = hojaPara_(p.responsables || []);
-  var cfg = PESTANAS[p.hoja];
-  if (!cfg) throw new Error('Pestaña no válida.');
-
+  var l = listas_();
   var tarea = limpiar_(p.tarea, 200);
   if (!tarea) throw new Error('Escribe el nombre de la tarea.');
-
-  var estado = p.estado || 'No iniciada';
-  if (cfg.estados.indexOf(estado) < 0) throw new Error('Estado no válido para ' + p.hoja + '.');
-  var prioridad = p.prioridad || 'Medio';
-  if (cfg.prioridades.indexOf(prioridad) < 0) throw new Error('Prioridad no válida para ' + p.hoja + '.');
-
-  var responsables = (p.responsables || []).map(function (r) { return limpiar_(r, 40); })
-    .filter(Boolean).slice(0, 6).join(', ');
-  if (!responsables) throw new Error('Indica al menos un responsable.');
-
-  var locales = (p.locales || []).filter(function (l) { return cfg.locales.indexOf(l) >= 0; }).join(', ');
-  var notas = limpiar_(p.notas, 500);
-  var hora = horaValida_(p.hora);
-  var horaFin = horaValida_(p.horaFin);
+  var estado = validarOpcion_(l.estados, p.estado || 'No iniciada', 'Estado');
+  var prioridad = validarOpcion_(l.prioridades, p.prioridad || (l.prioridades.indexOf('Medio') >= 0 ? 'Medio' : l.prioridades[0]), 'Prioridad');
+  var resp = responsablesDe_(p.responsables);
+  var hora = horaValida_(p.hora), horaFin = horaValida_(p.horaFin);
   if (horaFin && !hora) throw new Error('La hora de fin necesita una hora de inicio.');
   if (hora && horaFin && horaFin <= hora) throw new Error('La hora de fin debe ser posterior a la de inicio.');
-  var inicio = isoValido_(p.inicio);
+  var fecha = isoValido_(p.fecha), inicio = isoValido_(p.inicio);
   if (p.repite && RECS.indexOf(p.repite) < 0) throw new Error('Repetición no válida.');
-  if (p.repite && !p.fecha) throw new Error('Para repetir una tarea necesita fecha de entrega.');
-  var lista = limpiarLista_(p.checklist);
-  var etiquetas = limpiarTags_(p.etiquetas);
-  var bloqueo = estado === 'Bloqueada' ? limpiarBloqueo_(p.bloqueo) : null;
+  if (p.repite && !fecha) throw new Error('Para repetir una tarea necesita fecha de entrega.');
+  if (inicio && fecha && inicio > fecha) throw new Error('El inicio no puede ser posterior a la entrega.');
   var actor = limpiar_(p.actor, 20);
 
-  var ss = SpreadsheetApp.getActiveSpreadsheet();
-  var fecha = null;
-  if (p.fecha) {
-    isoValido_(p.fecha);
-    fecha = Utilities.parseDate(String(p.fecha), ss.getSpreadsheetTimeZone(), 'yyyy-MM-dd');
-  }
-  if (inicio && p.fecha && inicio > String(p.fecha)) throw new Error('El inicio no puede ser posterior a la entrega.');
-
-  var lock = LockService.getDocumentLock();
-  if (!lock.tryLock(20000)) throw new Error('La hoja está ocupada, intenta de nuevo en un momento.');
-  try {
-    var byName = hojasPorNombre_();
-
-    // El panel cuenta cada tarea una sola vez por nombre: avisar si ya existe.
-    var nueva = clave_(tarea);
-    Object.keys(PESTANAS).forEach(function (nombre) {
-      var otra = byName[nombre];
-      if (!otra || otra.getLastRow() < 2) return;
-      otra.getRange(2, 1, otra.getLastRow() - 1, 1).getValues().forEach(function (f) {
-        if (clave_(f[0]) === nueva) throw new Error('Ya existe una tarea con ese nombre en la pestaña ' + nombre + '.');
-      });
-    });
-
-    var sh = byName[p.hoja];
-    if (!sh) throw new Error('No encuentro la pestaña ' + p.hoja + '.');
-    var last = sh.getLastRow();
-
-    // Primera fila vacía (columna Tarea) dentro de lo ya usado.
-    var row = 0;
-    var colA = sh.getRange(1, 1, last, 1).getValues();
-    for (var i = 1; i < colA.length; i++) {
-      if (!String(colA[i][0]).trim()) { row = i + 1; break; }
-    }
-    if (!row) {
-      row = last + 1;
-      if (row > sh.getMaxRows()) sh.insertRowAfter(sh.getMaxRows());
-      try {
-        sh.getRange(last, 1, 1, 8).copyTo(sh.getRange(row, 1, 1, 8));
-      } catch (e) {
-        // si no deja copiar el formato, al menos la fórmula de "Dias restantes"
-        sh.getRange(last, 4).copyTo(sh.getRange(row, 4), SpreadsheetApp.CopyPasteType.PASTE_FORMULA, false);
-      }
-      sh.getRange(row, 1, 1, 3).clearContent();
-      sh.getRange(row, 5, 1, 4).clearContent();
-    }
-
-    // Si la fila no trae la fórmula de "Dias restantes", copiar la última que exista.
-    if (!sh.getRange(row, 4).getFormula()) {
-      var forms = sh.getRange(1, 4, Math.max(last, 2), 1).getFormulas();
-      for (var j = forms.length - 1; j >= 1; j--) {
-        if (forms[j][0]) {
-          sh.getRange(j + 1, 4).copyTo(sh.getRange(row, 4), SpreadsheetApp.CopyPasteType.PASTE_FORMULA, false);
-          break;
-        }
-      }
-    }
-
-    sh.getRange(row, 1, 1, 3).setValues([[seguro_(tarea), estado, seguro_(responsables)]]);
-    sh.getRange(row, 5, 1, 2).setValues([[prioridad, locales]]);
-    if (fecha) escribirFecha_(sh.getRange(row, 7), fecha);
-    sh.getRange(row, 8).setValue(seguro_(notas));
-    var campos = {anota: {u: actor, x: ['Creó el pendiente']}};
-    if (hora) campos.h = hora;
-    if (lista.length) campos.c = lista;
-    if (horaFin) campos.hf = horaFin;
-    if (inicio) campos.ini = inicio;
-    if (p.repite) campos.rec = p.repite;
-    if (etiquetas.length) campos.tags = etiquetas;
-    if (bloqueo) campos.blq = bloqueo;
-    try {
-      guardarExtra_(tarea, campos);
-    } catch (errExtra) {
-      throw new Error('El pendiente se guardó, pero no pude guardar los datos extra (hora, checklist, etiquetas…): ' + errExtra.message);
-    }
-    SpreadsheetApp.flush();
-    return {hoja: p.hoja, fila: row};
-  } finally {
-    lock.releaseLock();
-  }
+  return conLock_(function () {
+    var datos = leerPendientes_();
+    var otra = buscar_(datos.tareas, null, tarea);
+    if (otra) throw new Error('Ya existe una tarea con ese nombre (' + otra.tarea + ').');
+    var ahora = ahoraTxt_();
+    var t = {
+      id: nuevoId_(), tarea: tarea, estado: estado, prioridad: prioridad, resp: resp,
+      locales: (p.locales || []).filter(function (x) { return l.locales.indexOf(x) >= 0; }).join(', '),
+      fecha: fecha, hora: hora, horaFin: horaFin, inicio: inicio, repite: p.repite || '', notas: limpiarNotas_(p.notas),
+      tags: limpiarTags_(p.etiquetas), c: limpiarLista_(p.checklist),
+      blq: estado === 'Bloqueada' ? limpiarBloqueo_(p.bloqueo) : null, creado: ahora, actualizado: ahora
+    };
+    agregarFilas_(datos.sh, [tareaAFila_(t)]);
+    anotar_(t.id, actor, ['Creó el pendiente'], ahora);
+    return {id: t.id, pendiente: tareaJson_(t, [])};
+  });
 }
 
 /**
  * Cambia campos de un pendiente que ya existe.
- * p = {original, actor, cambios: {tarea?, estado?, prioridad?, responsables?: [..], locales?: [..],
+ * p = {id? | original, actor, cambios: {tarea?, estado?, prioridad?, responsables?: [..], locales?: [..],
  *      fecha?: 'yyyy-mm-dd' o '', notas?, hora?, horaFin?, inicio?, repite?, etiquetas?, bloqueo?, checklist?}}
- * Solo se escriben los campos que vienen en "cambios". Si la tarea está repetida en varias
- * pestañas, se actualizan todas las copias. Si la tarea se repite y se marca Completada, en vez de
+ * Solo se cambian los campos que vienen en "cambios". Si la tarea se repite y se marca Completada, en vez de
  * quedar cerrada se reprograma a su próxima fecha (y el checklist se reinicia).
- * La columna "Dias restantes" no se toca: su fórmula se recalcula sola.
  */
 function actualizarPendiente(p) {
   p = p || {};
   var c = {};
   Object.keys(p.cambios || {}).forEach(function (k) { c[k] = p.cambios[k]; });
-  var original = limpiar_(p.original, 200);
-  var actor = limpiar_(p.actor, 20);
-  if (!original) throw new Error('Falta la tarea que se quiere modificar.');
+  var id = limpiar_(p.id, 40), original = limpiar_(p.original, 200), actor = limpiar_(p.actor, 20);
+  if (!id && !original) throw new Error('Falta la tarea que se quiere modificar.');
   if (!Object.keys(c).length) throw new Error('No hay cambios que guardar.');
+  var l = listas_();
 
   var nuevoNombre = null;
   if ('tarea' in c) {
     nuevoNombre = limpiar_(c.tarea, 200);
     if (!nuevoNombre) throw new Error('El nombre de la tarea no puede quedar vacío.');
   }
-  var responsables = null;
-  if ('responsables' in c) {
-    responsables = (c.responsables || []).map(function (r) { return limpiar_(r, 40); })
-      .filter(Boolean).slice(0, 6).join(', ');
-    if (!responsables) throw new Error('Indica al menos un responsable.');
-  }
-  var notas = null;
-  if ('notas' in c) notas = limpiar_(c.notas, 500);
-  var campos = {};
-  if ('hora' in c) campos.h = horaValida_(c.hora);
-  if ('checklist' in c) campos.c = limpiarLista_(c.checklist);
-  if ('horaFin' in c) campos.hf = horaValida_(c.horaFin);
-  if ('inicio' in c) campos.ini = isoValido_(c.inicio);
-  if ('repite' in c) {
-    if (c.repite && RECS.indexOf(c.repite) < 0) throw new Error('Repetición no válida.');
-    campos.rec = c.repite || '';
-  }
-  if ('etiquetas' in c) campos.tags = limpiarTags_(c.etiquetas);
-  if ('bloqueo' in c) campos.blq = limpiarBloqueo_(c.bloqueo);   // null = quitar
+  var resp = 'responsables' in c ? responsablesDe_(c.responsables) : null;
+  if ('estado' in c) validarOpcion_(l.estados, c.estado, 'Estado');
+  if ('prioridad' in c) validarOpcion_(l.prioridades, c.prioridad, 'Prioridad');
+  var fechaNueva = 'fecha' in c ? isoValido_(c.fecha) : null;
+  var horaNueva = 'hora' in c ? horaValida_(c.hora) : null;
+  var horaFinNueva = 'horaFin' in c ? horaValida_(c.horaFin) : null;
+  var inicioNuevo = 'inicio' in c ? isoValido_(c.inicio) : null;
+  if ('repite' in c && c.repite && RECS.indexOf(c.repite) < 0) throw new Error('Repetición no válida.');
 
-  if ('estado' in c) {
-    var existe = Object.keys(PESTANAS).some(function (n) { return PESTANAS[n].estados.indexOf(c.estado) >= 0; });
-    if (!existe) throw new Error('Estado no válido.');
-  }
-  if ('prioridad' in c) {
-    var existeP = Object.keys(PESTANAS).some(function (n) { return PESTANAS[n].prioridades.indexOf(c.prioridad) >= 0; });
-    if (!existeP) throw new Error('Prioridad no válida.');
-  }
-
-  var ss = SpreadsheetApp.getActiveSpreadsheet();
-  var tz = ss.getSpreadsheetTimeZone();
-  var hayFecha = 'fecha' in c;
-  var fecha = null;
-  if (hayFecha && c.fecha) {
-    isoValido_(c.fecha);
-    fecha = Utilities.parseDate(String(c.fecha), tz, 'yyyy-MM-dd');
-  }
-
-  var lock = LockService.getDocumentLock();
-  if (!lock.tryLock(20000)) throw new Error('La hoja está ocupada, intenta de nuevo en un momento.');
-  try {
-    var byName = hojasPorNombre_();
-    var clave = clave_(original);
-    var coincidencias = [];
-    var tomadas = {};   // nombres ya usados por otras tareas, para no duplicar al renombrar
-    Object.keys(PESTANAS).forEach(function (nombre) {
-      var sh = byName[nombre];
-      if (!sh || sh.getLastRow() < 2) return;
-      sh.getRange(2, 1, sh.getLastRow() - 1, 1).getValues().forEach(function (f, i) {
-        var k = clave_(f[0]);
-        if (!k) return;
-        if (k === clave) coincidencias.push({nombre: nombre, sh: sh, fila: i + 2});
-        else tomadas[k] = nombre;
-      });
-    });
-    if (!coincidencias.length) {
-      throw new Error('No encontré esa tarea; puede que alguien la haya cambiado. Actualiza el panel.');
+  return conLock_(function () {
+    var datos = leerPendientes_();
+    var t = buscar_(datos.tareas, id, original);
+    if (!t) throw new Error('No encontré esa tarea; puede que alguien la haya cambiado. Actualiza el panel.');
+    if (nuevoNombre !== null && clave_(nuevoNombre) !== clave_(t.tarea)) {
+      var otra = buscar_(datos.tareas, null, nuevoNombre);
+      if (otra && otra.id !== t.id) throw new Error('Ya existe una tarea con ese nombre (' + otra.tarea + ').');
     }
-    if (nuevoNombre !== null && clave_(nuevoNombre) !== clave && tomadas[clave_(nuevoNombre)]) {
-      throw new Error('Ya existe una tarea con ese nombre en la pestaña ' + tomadas[clave_(nuevoNombre)] + '.');
-    }
+    var antes = JSON.parse(JSON.stringify(t)), anota = [], reprogramada = '';
 
-    // Valores actuales (de la primera copia), para el historial y para repetir.
-    var prim = coincidencias[0];
-    var antes = prim.sh.getRange(prim.fila, 1, 1, 8).getDisplayValues()[0];
-    var extraAct = filaExtra_(hojaExtra_(false) || {getLastRow: function () { return 0; }}, clave);
-    var anota = [];
-    var nota = function (t) { anota.push(t); };
-    var reprogramada = '';
+    if (nuevoNombre !== null) t.tarea = nuevoNombre;
+    if ('estado' in c) t.estado = c.estado;
+    if ('prioridad' in c) t.prioridad = c.prioridad;
+    if (resp) t.resp = resp;
+    if ('locales' in c) t.locales = (c.locales || []).filter(function (x) { return l.locales.indexOf(x) >= 0; }).join(', ');
+    if (fechaNueva !== null) t.fecha = fechaNueva;
+    if ('notas' in c) t.notas = limpiarNotas_(c.notas);
+    if (horaNueva !== null) t.hora = horaNueva;
+    if (horaFinNueva !== null) t.horaFin = horaFinNueva;
+    if (inicioNuevo !== null) t.inicio = inicioNuevo;
+    if ('repite' in c) t.repite = c.repite || '';
+    if ('etiquetas' in c) t.tags = limpiarTags_(c.etiquetas);
+    if ('checklist' in c) t.c = limpiarLista_(c.checklist);
+    if ('bloqueo' in c) t.blq = limpiarBloqueo_(c.bloqueo);   // null = quitar
 
     // Tarea repetitiva marcada como completada: se reprograma en vez de cerrarse.
-    var recActual = 'rec' in campos ? campos.rec : (extraAct.d && extraAct.d.rec) || '';
-    if (c.estado === 'Completada' && recActual && String(antes[1]) !== 'Completada') {
-      var base = fecha || parseTexto_(antes[6]) || new Date();
-      var hoy = new Date(); hoy = new Date(hoy.getFullYear(), hoy.getMonth(), hoy.getDate());
-      var prox = proximaFecha_(new Date(base.getFullYear(), base.getMonth(), base.getDate()), recActual, hoy);
-      c.estado = 'No iniciada';
-      hayFecha = true; fecha = prox;
-      reprogramada = isoDe_(prox);
-      var listaBase = 'c' in campos ? campos.c : (extraAct.c || []);
-      campos.c = listaBase.map(function (x) { var o = {t: x.t, ok: false}; if (x.f) o.f = x.f; return o; });
-      var ini0 = 'ini' in campos ? campos.ini : (extraAct.d && extraAct.d.ini) || '';
-      var f0 = parseTexto_(antes[6]);
-      if (ini0 && f0) {
-        var delta = Math.round((prox - new Date(f0.getFullYear(), f0.getMonth(), f0.getDate())) / 86400000);
-        campos.ini = isoDe_(sumarDias_(parseTexto_(ini0), delta));
+    if (t.estado === 'Completada' && antes.estado !== 'Completada' && t.repite) {
+      var base = parseTexto_(t.fecha) || new Date();
+      var hoy = hoyLocal_();
+      var prox = proximaFecha_(new Date(base.getFullYear(), base.getMonth(), base.getDate()), t.repite, hoy);
+      if (t.inicio && antes.fecha) {
+        var delta = Math.round((prox - parseTexto_(antes.fecha)) / 86400000);
+        t.inicio = isoDe_(sumarDias_(parseTexto_(t.inicio), delta));
       }
-      nota('Completó la tarea; se reprogramó para el ' + prox.getDate() + '/' + (prox.getMonth() + 1) + '/' + prox.getFullYear());
+      t.estado = 'No iniciada';
+      t.fecha = isoDe_(prox);
+      t.c = t.c.map(function (x) { var o = {t: x.t, ok: false}; if (x.f) o.f = x.f; return o; });
+      reprogramada = t.fecha;
+      anota.push('Completó la tarea; se reprogramó para el ' + fmtFecha_(t.fecha));
     }
-    if ('estado' in c && !reprogramada && String(antes[1]) !== c.estado) nota('Estado: ' + (antes[1] || 'sin estado') + ' → ' + c.estado);
-    if ('prioridad' in c && String(antes[4]) !== c.prioridad) nota('Prioridad: ' + (antes[4] || '—') + ' → ' + c.prioridad);
-    if (responsables !== null && String(antes[2]) !== responsables) nota('Responsables: ' + (antes[2] || '—') + ' → ' + responsables);
-    if (hayFecha && !reprogramada) {
-      var nf = fecha ? fecha.getDate() + '/' + (fecha.getMonth() + 1) + '/' + fecha.getFullYear() : 'sin fecha';
-      var af = parseTexto_(antes[6]);
-      var aft = af ? af.getDate() + '/' + (af.getMonth() + 1) + '/' + af.getFullYear() : 'sin fecha';
-      if (nf !== aft) nota('Fecha: ' + aft + ' → ' + nf);
-    }
-    if ('h' in campos && campos.h !== (extraAct.h || '')) nota('Hora: ' + (extraAct.h || 'sin hora') + ' → ' + (campos.h || 'sin hora'));
-    if (nuevoNombre !== null && clave_(nuevoNombre) !== clave) nota('Renombró la tarea (antes: «' + original + '»)');
-    if (campos.blq) nota('Bloqueada: ' + campos.blq.m + (campos.blq.q ? ' (desbloquea: ' + campos.blq.q + ')' : '') + (campos.blq.d ? ' (espera: ' + campos.blq.d + ')' : ''));
-    if ('rec' in campos && (campos.rec || '') !== ((extraAct.d && extraAct.d.rec) || '')) nota(campos.rec ? 'Se repite: ' + campos.rec : 'Dejó de repetirse');
+    if (t.estado !== 'Bloqueada') t.blq = null;   // el bloqueo solo vale mientras está bloqueada
 
-    var hojas = [], avisos = [];
-    coincidencias.forEach(function (m) {
-     try {
-      var cfg = PESTANAS[m.nombre];
-      var sh = m.sh;
-      if (nuevoNombre !== null) sh.getRange(m.fila, 1).setValue(seguro_(nuevoNombre));
-      if ('estado' in c) {
-        if (cfg.estados.indexOf(c.estado) >= 0) sh.getRange(m.fila, 2).setValue(c.estado);
-        else avisos.push('El estado no se cambió en ' + m.nombre + ' (esa pestaña no tiene «' + c.estado + '»).');
-      }
-      if (responsables !== null) sh.getRange(m.fila, 3).setValue(seguro_(responsables));
-      if ('prioridad' in c) {
-        if (cfg.prioridades.indexOf(c.prioridad) >= 0) sh.getRange(m.fila, 5).setValue(c.prioridad);
-        else avisos.push('La prioridad no se cambió en ' + m.nombre + ' (esa pestaña no tiene «' + c.prioridad + '»).');
-      }
-      if ('locales' in c) {
-        sh.getRange(m.fila, 6).setValue((c.locales || []).filter(function (l) { return cfg.locales.indexOf(l) >= 0; }).join(', '));
-      }
-      if (hayFecha) {
-        var g = sh.getRange(m.fila, 7);
-        if (fecha) { escribirFecha_(g, fecha); } else { g.clearContent(); }
-      }
-      if (notas !== null) sh.getRange(m.fila, 8).setValue(seguro_(notas));
-      hojas.push(m.nombre);
-     } catch (err) {
-      throw new Error(err.message + ' (pestaña ' + m.nombre + ', fila ' + m.fila + ')');
-     }
-    });
-    if (nuevoNombre !== null && clave_(nuevoNombre) !== clave) {
-      try { renombrarExtra_(original, nuevoNombre); } catch (errR) { avisos.push('No pude mover los datos extra al nuevo nombre.'); }
+    if (!reprogramada && t.estado !== antes.estado) anota.push('Estado: ' + (antes.estado || 'sin estado') + ' → ' + t.estado);
+    if (t.prioridad !== antes.prioridad) anota.push('Prioridad: ' + (antes.prioridad || '—') + ' → ' + t.prioridad);
+    if (t.resp.join(', ') !== antes.resp.join(', ')) anota.push('Responsables: ' + (antes.resp.join(', ') || '—') + ' → ' + t.resp.join(', '));
+    if (!reprogramada && t.fecha !== antes.fecha) anota.push('Fecha: ' + fmtFecha_(antes.fecha) + ' → ' + fmtFecha_(t.fecha));
+    if (t.hora !== antes.hora) anota.push('Hora: ' + (antes.hora || 'sin hora') + ' → ' + (t.hora || 'sin hora'));
+    if (t.tarea !== antes.tarea) anota.push('Renombró la tarea (antes: «' + antes.tarea + '»)');
+    if (t.blq && JSON.stringify(t.blq) !== JSON.stringify(antes.blq)) {
+      anota.push('Bloqueada: ' + t.blq.m + (t.blq.q ? ' (desbloquea: ' + t.blq.q + ')' : '') + (t.blq.d ? ' (espera: ' + t.blq.d + ')' : ''));
     }
-    // El bloqueo solo vale mientras la tarea esté bloqueada.
-    var estadoFinal = 'estado' in c ? c.estado : String(antes[1]);
-    if (estadoFinal !== 'Bloqueada' && ((extraAct.d && extraAct.d.blq) || campos.blq)) campos.blq = null;
-    if (anota.length) campos.anota = {u: actor, x: anota};
-    if (Object.keys(campos).length) {
-      try {
-        guardarExtra_(nuevoNombre !== null ? nuevoNombre : original, campos);
-      } catch (errExtra) {
-        throw new Error('Los demás cambios se guardaron, pero no pude guardar los datos extra: ' + errExtra.message);
-      }
-    }
-    SpreadsheetApp.flush();
-    var res = {hojas: hojas, avisos: avisos};
+    if (t.repite !== antes.repite) anota.push(t.repite ? 'Se repite: ' + t.repite : 'Dejó de repetirse');
+
+    var ahora = ahoraTxt_();
+    t.actualizado = ahora;
+    escribirFilas_(datos.sh, t.fila, [tareaAFila_(t)]);
+    anotar_(t.id, actor, anota, ahora);
+    var res = {pendiente: tareaJson_(t, leerComentarios_()[t.id])};
     if (reprogramada) res.reprogramada = reprogramada;
     return res;
-  } finally {
-    lock.releaseLock();
-  }
+  });
+}
+
+/**
+ * Varios cambios en una sola petición. p = {actor, lista: [{original | id, cambios}]} (máximo 50).
+ * Cada uno se aplica por separado: si uno falla, los demás siguen. Devuelve {resultados: [{ok, pendiente?, error?}]}.
+ */
+function actualizarVarios(p) {
+  p = p || {};
+  var lista = Array.isArray(p.lista) ? p.lista.slice(0, 50) : [];
+  if (!lista.length) throw new Error('No hay cambios que guardar.');
+  return {
+    resultados: lista.map(function (x) {
+      try {
+        var r = actualizarPendiente({id: x && x.id, original: x && x.original, cambios: x && x.cambios, actor: p.actor});
+        return {ok: true, pendiente: r.pendiente};
+      } catch (err) {
+        return {ok: false, error: String(err && err.message ? err.message : err)};
+      }
+    })
+  };
 }
 
 // ---------- Comentarios ----------
 function agregarComentario(p) {
   p = p || {};
-  var tarea = limpiar_(p.tarea, 200);
-  var texto = String(p.texto == null ? '' : p.texto).replace(/\s+/g, ' ').trim().slice(0, 500);
-  if (!tarea) throw new Error('Falta la tarea.');
+  var id = limpiar_(p.id, 40), tarea = limpiar_(p.tarea, 200);
+  var texto = String(p.texto == null ? '' : p.texto).replace(/\s+/g, ' ').trim().slice(0, MAX_COMENTARIO);
+  if (!id && !tarea) throw new Error('Falta la tarea.');
   if (!texto) throw new Error('Escribe el comentario.');
-  var lock = LockService.getDocumentLock();
-  if (!lock.tryLock(20000)) throw new Error('La hoja está ocupada, intenta de nuevo en un momento.');
-  try {
-    var clave = clave_(tarea);
-    var existe = false;
-    Object.keys(PESTANAS).forEach(function (n) {
-      var sh = hojasPorNombre_()[n];
-      if (!sh || sh.getLastRow() < 2) return;
-      sh.getRange(2, 1, sh.getLastRow() - 1, 1).getValues().forEach(function (f) { if (clave_(f[0]) === clave) existe = true; });
-    });
-    if (!existe) throw new Error('No encontré esa tarea. Actualiza el panel.');
-    var act = filaExtra_(hojaExtra_(true), clave);
-    var com = ((act.d && act.d.com) || []).slice();
+  return conLock_(function () {
+    var t = buscar_(leerPendientes_().tareas, id, tarea);
+    if (!t) throw new Error('No encontré esa tarea. Actualiza el panel.');
     var item = {u: limpiar_(p.autor, 20), t: texto, f: ahoraTxt_()};
-    com.push(item);
-    guardarExtra_(tarea, {com: com});
-    SpreadsheetApp.flush();
-    try { avisarMenciones_(tarea, texto, item.u); } catch (e) { /* un fallo de correo no debe perder el comentario */ }
+    agregarFilas_(hojaPlana_(HOJA_COMENTARIOS, COLS_COMENTARIOS), [[nuevoId_(), t.id, item.u, item.f, seguro_(texto)]]);
+    try { avisarMenciones_(t.tarea, texto, item.u); } catch (e) { /* un fallo de correo no debe perder el comentario */ }
+    item.pendiente = tareaJson_(t, leerComentarios_()[t.id]);
     return item;
-  } finally {
-    lock.releaseLock();
-  }
+  });
 }
 
 // Personas del personal nombradas con @ en un texto (por nombre completo; «@ana» no es «@anais»).
@@ -891,111 +762,59 @@ function avisarMenciones_(tarea, texto, autor) {
   });
 }
 
-function borrarComentario(p) {
-  p = p || {};
-  var tarea = limpiar_(p.tarea, 200);
-  var lock = LockService.getDocumentLock();
-  if (!lock.tryLock(20000)) throw new Error('La hoja está ocupada, intenta de nuevo en un momento.');
-  try {
-    var sh = hojaExtra_(false);
-    if (!sh) return false;
-    var act = filaExtra_(sh, clave_(tarea));
-    var antes = (act.d && act.d.com) || [];
-    var com = antes.filter(function (x) { return !(x.f === p.f && x.u === limpiar_(p.u, 20) && x.t === String(p.t || '')); });
-    if (com.length === antes.length) return false;
-    guardarExtra_(tarea, {com: com});
-    SpreadsheetApp.flush();
-    return true;
-  } finally {
-    lock.releaseLock();
-  }
+// ---------- Ajustes y resumen semanal por correo ----------
+var CLAVE_AJUSTES = 'panel_ajustes_v1';
+// dia: 0 = domingo … 6 = sábado (como Date.getDay()).
+var DIAS_SEMANA = ['SUNDAY', 'MONDAY', 'TUESDAY', 'WEDNESDAY', 'THURSDAY', 'FRIDAY', 'SATURDAY'];
+
+function horaDe_(v, defecto) {
+  var h = parseInt(v, 10);
+  return h >= 0 && h <= 23 ? h : defecto;
 }
 
-// ---------- Ajustes, recordatorios y resumen semanal por correo ----------
-var CLAVE_AJUSTES = 'panel_ajustes_v1';
-var AJUSTES_BASE = {correos: {Mateo: '', Joss: ''}, diario: false, aviso: false, semanal: false, hora: 7};
-
 function leerAjustes_() {
-  var a = {};
-  try { a = JSON.parse(PropertiesService.getScriptProperties().getProperty(CLAVE_AJUSTES) || '{}'); } catch (e) { a = {}; }
-  var o = {correos: {}, diario: !!a.diario, aviso: !!a.aviso, semanal: !!a.semanal, hora: 7};
+  var a = leerJson_(CLAVE_AJUSTES, {});
+  var d = parseInt(a.dia, 10);
+  var o = {correos: {}, semanal: !!a.semanal, dia: d >= 0 && d <= 6 ? d : 1, horaSemanal: horaDe_(a.horaSemanal, horaDe_(a.hora, 7))};
   personal_().forEach(function (n) { o.correos[n] = String((a.correos && a.correos[n]) || ''); });
-  if (typeof a.hora === 'number' && a.hora >= 0 && a.hora <= 23) o.hora = Math.floor(a.hora);
   return o;
 }
 
+// Incluye los nombres del panel web anterior para borrar sus disparadores al guardar.
 function triggersPanel_() {
   var nombres = ['panelRecordatorioDiario', 'panelRecordatorioHora', 'panelResumenSemanal'];
   return ScriptApp.getProjectTriggers().filter(function (t) { return nombres.indexOf(t.getHandlerFunction()) >= 0; });
 }
 
-function leerAjustes() {
-  var act = {};
-  try { act = Session.getActiveUser().getEmail() || ''; } catch (e) { act = ''; }
-  var trig = {};
-  try { triggersPanel_().forEach(function (t) { trig[t.getHandlerFunction()] = true; }); } catch (e2) { trig = {}; }
-  return {ajustes: leerAjustes_(), activos: trig, yo: act, personal: personal_()};
-}
-
 /**
- * Guarda los ajustes y (re)crea los disparadores de tiempo.
- * a = {correos: {<nombre>: correo}, diario, aviso, semanal, hora}
+ * Guarda los ajustes del resumen semanal y (re)crea su disparador.
+ * a = {correos: {<nombre>: correo}, semanal, dia (0 = domingo … 6 = sábado), horaSemanal}
  */
 function guardarAjustes(a) {
   a = a || {};
-  var o = {correos: {}, diario: !!a.diario, aviso: !!a.aviso, semanal: !!a.semanal, hora: 7};
+  var d = parseInt(a.dia, 10);
+  var o = {correos: {}, semanal: !!a.semanal, dia: d >= 0 && d <= 6 ? d : 1, horaSemanal: horaDe_(a.horaSemanal, 7)};
   personal_().forEach(function (n) {
     var v = String((a.correos && a.correos[n]) || '').trim();
     if (v && !/^[^\s@,;]+@[^\s@,;]+\.[^\s@,;]+$/.test(v)) throw new Error('El correo de ' + n + ' no es válido.');
     o.correos[n] = v;
   });
-  var h = parseInt(a.hora, 10);
-  if (h >= 0 && h <= 23) o.hora = h;
-  if ((o.diario || o.aviso || o.semanal) && !Object.keys(o.correos).some(function (n) { return o.correos[n]; })) {
-    throw new Error('Escribe al menos un correo para activar los avisos.');
+  if (o.semanal && !Object.keys(o.correos).some(function (n) { return o.correos[n]; })) {
+    throw new Error('Escribe al menos un correo para activar el resumen.');
   }
   PropertiesService.getScriptProperties().setProperty(CLAVE_AJUSTES, JSON.stringify(o));
   triggersPanel_().forEach(function (t) { ScriptApp.deleteTrigger(t); });
-  if (o.diario) ScriptApp.newTrigger('panelRecordatorioDiario').timeBased().everyDays(1).atHour(o.hora).create();
-  if (o.aviso) ScriptApp.newTrigger('panelRecordatorioHora').timeBased().everyMinutes(30).create();
-  if (o.semanal) ScriptApp.newTrigger('panelResumenSemanal').timeBased().onWeekDay(ScriptApp.WeekDay.MONDAY).atHour(o.hora).create();
-  return leerAjustes();
-}
-
-function nombres_(s) {
-  return String(s || '').split(/[,;]/).map(function (x) { return x.trim(); }).filter(Boolean);
-}
-
-function esNombre_(n, quien) { return n.toLowerCase().indexOf(quien.toLowerCase()) === 0; }
-
-// Todas las tareas, una vez por nombre (orden EQUIPO, MATEO, JOSS), con sus extras.
-function leerTareas_() {
-  var byName = hojasPorNombre_(), vistos = {}, out = [], ex = leerExtras_();
-  ordenPestanas_().forEach(function (n) {
-    var sh = byName[n];
-    if (!sh || sh.getLastRow() < 2) return;
-    sh.getRange(2, 1, sh.getLastRow() - 1, 8).getDisplayValues().forEach(function (f) {
-      var k = clave_(f[0]);
-      if (!k || vistos[k]) return;
-      vistos[k] = 1;
-      var e = ex[k] || {};
-      out.push({
-        tarea: String(f[0]).trim(), clave: k, estado: String(f[1] || ''), resp: nombres_(f[2]), prioridad: f[4], local: f[5],
-        fecha: parseTexto_(f[6]), notas: f[7], hora: e.h || '', hf: e.hf || '', tab: n, his: e.his || []
-      });
-    });
-  });
-  return out;
+  if (o.semanal) ScriptApp.newTrigger('panelResumenSemanal').timeBased().onWeekDay(ScriptApp.WeekDay[DIAS_SEMANA[o.dia]]).atHour(o.horaSemanal).create();
+  return o;
 }
 
 function abierta_(t) { return !!t.estado && t.estado.toLowerCase() !== 'completada'; }
 
-// ¿La tarea es de esa persona? Si hay varias del personal, cuenta para todas; si no hay ninguna, por pestaña.
+// ¿La tarea es de esa persona? Cuenta para cada persona del personal que sea responsable; si no hay
+// ninguna del personal, para todos.
 function involucra_(t, quien) {
   var ps = personasDe_(t.resp);
-  if (ps.length) return ps.indexOf(quien) >= 0;
-  if (t.tab === HOJA_EQUIPO) return true;
-  return t.tab === tabDe_(quien);
+  return ps.length ? ps.indexOf(quien) >= 0 : true;
 }
 
 function hoyLocal_() { var d = new Date(); return new Date(d.getFullYear(), d.getMonth(), d.getDate()); }
@@ -1005,20 +824,12 @@ function fmtCorta_(d) { return d.getDate() + '/' + (d.getMonth() + 1); }
 function esc_(s) { return String(s == null ? '' : s).replace(/[&<>"]/g, function (c) { return {'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;'}[c]; }); }
 
 function lineaTarea_(t) {
-  var q = [];
-  if (t.hora) q.push(t.hora + (t.hf ? '–' + t.hf : ''));
+  var q = [], f = parseTexto_(t.fecha);
+  if (f) q.push(fmtCorta_(f));
+  if (t.hora) q.push(t.hora + (t.horaFin ? '–' + t.horaFin : ''));
   if (t.prioridad) q.push(t.prioridad);
-  if (t.local) q.push(t.local);
+  if (t.locales) q.push(t.locales);
   return '<li style="margin:4px 0"><b>' + esc_(t.tarea) + '</b>' + (q.length ? ' <span style="color:#6B7280">· ' + esc_(q.join(' · ')) + '</span>' : '') + '</li>';
-}
-
-var DIAS_ESTANCADA = 7;
-
-// Abierta (con estado distinto de «No iniciada») sin ningún cambio en el historial desde hace N días.
-function estancada_(t, hoy) {
-  if (!abierta_(t) || /^no iniciada$/i.test(t.estado) || !t.his || !t.his.length) return false;
-  var f = parseTexto_(String(t.his[t.his.length - 1].f || '').slice(0, 10));
-  return !!f && Math.floor((hoy - f) / 86400000) >= DIAS_ESTANCADA;
 }
 
 function bloque_(titulo, lista, color) {
@@ -1026,12 +837,12 @@ function bloque_(titulo, lista, color) {
   return '<h3 style="margin:18px 0 6px;font-size:14px;color:' + color + '">' + esc_(titulo) + ' (' + lista.length + ')</h3><ul style="margin:0;padding-left:18px">' + lista.map(lineaTarea_).join('') + '</ul>';
 }
 
+var URL_APP = 'https://panel-pendientes-rust.vercel.app';
+
 function marco_(titulo, cuerpo) {
-  var url = '';
-  try { url = ScriptApp.getService().getUrl() || ''; } catch (e) { url = ''; }
   return '<div style="font-family:Arial,Helvetica,sans-serif;max-width:560px;margin:0 auto;color:#111827">' +
     '<h2 style="font-size:18px;margin:0 0 4px">' + esc_(titulo) + '</h2>' + cuerpo +
-    (url ? '<p style="margin-top:22px"><a href="' + esc_(url) + '" style="background:#111827;color:#fff;padding:9px 16px;border-radius:8px;text-decoration:none;font-size:13px">Abrir el panel</a></p>' : '') +
+    '<p style="margin-top:22px"><a href="' + esc_(URL_APP) + '" style="background:#111827;color:#fff;padding:9px 16px;border-radius:8px;text-decoration:none;font-size:13px">Abrir el panel</a></p>' +
     '<p style="color:#9CA3AF;font-size:11px;margin-top:18px">Aviso automático del Panel de Pendientes.</p></div>';
 }
 
@@ -1039,167 +850,54 @@ function enviar_(para, asunto, html) {
   MailApp.sendEmail({to: para, subject: asunto, htmlBody: html, name: 'Panel de Pendientes'});
 }
 
-// Disparador diario: vencidas, de hoy y de mañana para cada persona.
-function panelRecordatorioDiario() {
-  var a = leerAjustes_();
-  if (!a.diario) return 0;
-  var hoy = hoyLocal_(), man = sumarDias_(hoy, 1), tareas = leerTareas_(), env = 0;
-  personal_().forEach(function (q) {
-    var to = a.correos[q];
-    if (!to) return;
-    var mias = tareas.filter(function (t) { return abierta_(t) && t.fecha && involucra_(t, q); });
-    var venc = mias.filter(function (t) { return t.fecha < hoy; });
-    var hoyL = mias.filter(function (t) { return t.fecha.getTime() === hoy.getTime(); }).sort(function (x, y) { return (x.hora || '99') < (y.hora || '99') ? -1 : 1; });
-    var manL = mias.filter(function (t) { return t.fecha.getTime() === man.getTime(); });
-    var estan = tareas.filter(function (t) { return involucra_(t, q) && estancada_(t, hoy) && !(t.fecha && t.fecha < hoy); });
-    if (!venc.length && !hoyL.length && !manL.length && !estan.length) return;
-    var cuerpo = bloque_('Vencidas', venc, '#DC2626') + bloque_('Hoy', hoyL, '#1E4FBF') + bloque_('Mañana', manL, '#5B34C4') +
-      bloque_('Sin movimiento hace ' + DIAS_ESTANCADA + '+ días', estan, '#B45309');
-    enviar_(to, 'Tus pendientes de hoy (' + hoyL.length + ') · ' + venc.length + ' vencidas', marco_('Buen día, ' + q, cuerpo));
-    env++;
-  });
-  return env;
-}
-
-// Disparador cada 30 min: avisa de lo que empieza en la próxima hora (una sola vez por tarea).
-function panelRecordatorioHora() {
-  var a = leerAjustes_();
-  if (!a.aviso) return 0;
-  var ahora = new Date(), hoy = hoyLocal_(), tareas = leerTareas_(), env = 0;
-  var props = PropertiesService.getScriptProperties(), enviados = {};
-  try { enviados = JSON.parse(props.getProperty('panel_enviados_v1') || '{}'); } catch (e) { enviados = {}; }
-  var hoyTxt = isoDe_(hoy);
-  Object.keys(enviados).forEach(function (k) { if (enviados[k] !== hoyTxt) delete enviados[k]; });
-  tareas.forEach(function (t) {
-    if (!abierta_(t) || !t.fecha || !t.hora || t.fecha.getTime() !== hoy.getTime()) return;
-    var hh = t.hora.split(':'), ini = new Date(hoy.getFullYear(), hoy.getMonth(), hoy.getDate(), +hh[0], +hh[1]);
-    var falta = (ini - ahora) / 60000;
-    if (falta <= 0 || falta > 60) return;
-    var id = t.clave + '|' + t.hora;
-    if (enviados[id]) return;
-    personal_().forEach(function (q) {
-      if (!a.correos[q] || !involucra_(t, q)) return;
-      enviar_(a.correos[q], 'En ' + Math.round(falta) + ' min: ' + t.tarea, marco_('Empieza pronto', '<p style="margin:8px 0"><b>' + esc_(t.tarea) + '</b><br>' + esc_(t.hora) + (t.hf ? '–' + esc_(t.hf) : '') + (t.local ? ' · ' + esc_(t.local) : '') + '</p>' + (t.notas ? '<p style="color:#6B7280">' + esc_(t.notas) + '</p>' : '')));
-      env++;
-    });
-    enviados[id] = hoyTxt;
-  });
-  props.setProperty('panel_enviados_v1', JSON.stringify(enviados));
-  return env;
-}
-
-// Disparador semanal (lunes): qué se completó, qué está atrasado y qué viene.
+// Disparador semanal (el día elegido en Ajustes): qué se completó, qué está atrasado y qué viene.
 function panelResumenSemanal() {
+  asegurarDatos_();
+  return resumenSemanal_(false);
+}
+
+// Botón "Enviar ahora" de la app: manda el resumen aunque el envío automático esté apagado.
+function enviarResumenSemanal() {
+  var env = resumenSemanal_(true);
+  if (!env) throw new Error('Primero escribe y guarda al menos un correo.');
+  return {enviados: env};
+}
+
+function resumenSemanal_(forzar) {
   var a = leerAjustes_();
-  if (!a.semanal) return 0;
-  var hoy = hoyLocal_(), prox = sumarDias_(hoy, 7), tareas = leerTareas_(), env = 0;
+  if (!a.semanal && !forzar) return 0;
+  var hoy = hoyLocal_(), prox = sumarDias_(hoy, 7), env = 0;
+  var tareas = leerPendientes_().tareas, his = leerHistorial_();
   var desde = Utilities.formatDate(sumarDias_(hoy, -7), Session.getScriptTimeZone(), "yyyy-MM-dd'T'00:00");
+  var fechaDe = function (t) { return parseTexto_(t.fecha); };
   personal_().forEach(function (q) {
     var to = a.correos[q];
     if (!to) return;
     var mias = tareas.filter(function (t) { return involucra_(t, q); });
     var abiertas = mias.filter(abierta_);
-    var venc = abiertas.filter(function (t) { return t.fecha && t.fecha < hoy; });
-    var vienen = abiertas.filter(function (t) { return t.fecha && t.fecha >= hoy && t.fecha < prox; }).sort(function (x, y) { return x.fecha - y.fecha; });
-    var hechas = mias.filter(function (t) { return (t.his || []).some(function (h) { return h.f >= desde && /→ Completada|Completó/.test(h.x); }); });
-    var cuerpo = '<p style="color:#6B7280;margin:4px 0 0">' + abiertas.length + ' abiertas · ' + venc.length + ' vencidas · ' + hechas.length + ' completadas la semana pasada</p>' +
+    var venc = abiertas.filter(function (t) { return fechaDe(t) && fechaDe(t) < hoy; });
+    var vienen = abiertas.filter(function (t) { return fechaDe(t) && fechaDe(t) >= hoy && fechaDe(t) < prox; })
+      .sort(function (x, y) { return fechaDe(x) - fechaDe(y); });
+    var hechas = mias.filter(function (t) {
+      return (his[t.id] || []).some(function (h) { return String(h.f || '') >= desde && /→ Completada|Completó/.test(String(h.x || '')); });
+    });
+    var sinFecha = abiertas.filter(function (t) { return !t.fecha; });
+    var cuerpo = '<p style="color:#6B7280;margin:4px 0 0">' + hechas.length + ' completadas en los últimos 7 días · ' + venc.length + ' atrasadas · ' +
+      vienen.length + ' para los próximos 7 días · ' + sinFecha.length + ' sin fecha</p>' +
       bloque_('Completadas', hechas, '#15803D') + bloque_('Atrasadas', venc, '#DC2626') +
-      bloque_('Esta semana', vienen.map(function (t) { return t; }), '#1E4FBF');
-    enviar_(to, 'Tu semana: ' + vienen.length + ' por hacer, ' + venc.length + ' atrasadas', marco_('Resumen semanal, ' + q, cuerpo));
+      bloque_('Pendientes para esta semana', vienen, '#1E4FBF') + bloque_('Abiertas sin fecha', sinFecha, '#6B7280');
+    enviar_(to, 'Tu semana: ' + hechas.length + ' completadas, ' + venc.length + ' atrasadas, ' + vienen.length + ' por hacer',
+      marco_('Resumen semanal, ' + q, cuerpo));
     env++;
   });
   return env;
 }
 
-// Botón "Enviar prueba": manda el resumen del día a los correos configurados, sin importar los interruptores.
-function enviarPrueba() {
-  var a = leerAjustes_(), hoy = hoyLocal_(), tareas = leerTareas_(), env = [];
-  personal_().forEach(function (q) {
-    if (!a.correos[q]) return;
-    var mias = tareas.filter(function (t) { return abierta_(t) && t.fecha && involucra_(t, q); });
-    var venc = mias.filter(function (t) { return t.fecha < hoy; });
-    var prox = mias.filter(function (t) { return t.fecha >= hoy; }).sort(function (x, y) { return x.fecha - y.fecha; }).slice(0, 8);
-    enviar_(a.correos[q], 'Prueba del Panel de Pendientes', marco_('Correo de prueba, ' + q, '<p>Así se verán tus avisos.</p>' + bloque_('Vencidas', venc, '#DC2626') + bloque_('Próximas', prox, '#1E4FBF')));
-    env.push(q);
-  });
-  if (!env.length) throw new Error('Primero escribe y guarda al menos un correo.');
-  return env;
-}
-
-// ---------- Sincronizar con Google Calendar ----------
-// Crea/actualiza/borra eventos de MI calendario para las tareas abiertas con fecha de la persona.
-// Cada evento lleva una etiqueta interna con el nombre de la tarea para reconocerlo después.
-function sincronizarCalendario(quien) {
-  quien = personal_().indexOf(quien) >= 0 ? quien : 'Mateo';
-  var cal = CalendarApp.getDefaultCalendar();
-  var hoy = hoyLocal_(), desde = sumarDias_(hoy, -30), hasta = sumarDias_(hoy, 180);
-  var deseadas = {};
-  leerTareas_().forEach(function (t) {
-    if (abierta_(t) && t.fecha && t.fecha >= desde && t.fecha <= hasta && involucra_(t, quien)) deseadas[t.clave] = t;
-  });
-  var existentes = {}, borrados = 0, creados = 0, actualizados = 0;
-  cal.getEvents(desde, sumarDias_(hasta, 1)).forEach(function (ev) {
-    var k = '';
-    try { k = ev.getTag('panelClave') || ''; } catch (e) { k = ''; }
-    if (!k) return;
-    if (!deseadas[k] || existentes[k]) { ev.deleteEvent(); borrados++; return; }
-    existentes[k] = ev;
-  });
-  Object.keys(deseadas).forEach(function (k) {
-    var t = deseadas[k], d = t.fecha;
-    var desc = ['Estado: ' + (t.estado || '—'), t.prioridad ? 'Prioridad: ' + t.prioridad : '', t.local ? 'Local: ' + t.local : '', t.notas || '', 'Panel de Pendientes']
-      .filter(Boolean).join('\n');
-    var ini = null, fin = null;
-    if (t.hora) {
-      var h = t.hora.split(':');
-      ini = new Date(d.getFullYear(), d.getMonth(), d.getDate(), +h[0], +h[1]);
-      if (t.hf) { var g = t.hf.split(':'); fin = new Date(d.getFullYear(), d.getMonth(), d.getDate(), +g[0], +g[1]); }
-      else fin = new Date(ini.getTime() + 3600000);
-    }
-    var ev = existentes[k];
-    if (ev && (ev.isAllDayEvent() === !!t.hora)) { ev.deleteEvent(); ev = null; borrados++; }
-    if (!ev) {
-      ev = ini ? cal.createEvent(t.tarea, ini, fin, {description: desc}) : cal.createAllDayEvent(t.tarea, d, {description: desc});
-      ev.setTag('panelClave', k);
-      creados++;
-      return;
-    }
-    var cambio = false;
-    if (ev.getTitle() !== t.tarea) { ev.setTitle(t.tarea); cambio = true; }
-    if (ev.getDescription() !== desc) { ev.setDescription(desc); cambio = true; }
-    if (ini) {
-      if (ev.getStartTime().getTime() !== ini.getTime() || ev.getEndTime().getTime() !== fin.getTime()) { ev.setTime(ini, fin); cambio = true; }
-    } else if (ev.getAllDayStartDate().getTime() !== d.getTime()) { ev.setAllDayDate(d); cambio = true; }
-    if (cambio) actualizados++;
-  });
-  return {creados: creados, actualizados: actualizados, borrados: borrados, total: Object.keys(deseadas).length};
-}
-
-// Quita del calendario todos los eventos que creó el panel.
-function quitarDelCalendario() {
-  var cal = CalendarApp.getDefaultCalendar(), hoy = hoyLocal_(), n = 0;
-  cal.getEvents(sumarDias_(hoy, -30), sumarDias_(hoy, 181)).forEach(function (ev) {
-    var k = '';
-    try { k = ev.getTag('panelClave') || ''; } catch (e) { k = ''; }
-    if (k) { ev.deleteEvent(); n++; }
-  });
-  return {borrados: n};
-}
-
-// Menú en la hoja (por si prefieres activar los avisos desde ahí).
-function onOpen() {
-  try {
-    SpreadsheetApp.getUi().createMenu('Panel de Pendientes')
-      .addItem('Enviar correo de prueba', 'enviarPrueba')
-      .addToUi();
-  } catch (e) { /* sin interfaz */ }
-}
-
-// ---------- API JSON para apps externas (Flutter) ----------
+// ---------- API JSON para la app ----------
 // 1) Ejecuta UNA VEZ crearTokenApi() desde el editor y copia el token del registro (Ver > Registros).
 // 2) Implementar > Nueva versión. El enlace /exec recibe POST con JSON:
-//    {"token":"...","accion":"leer" | "agregar" | "actualizar" | "comentar" | "borrarComentario", "datos":{...}}
-//    "datos" es el mismo objeto que usa el panel (agregarPendiente, actualizarPendiente, etc.).
+//    {"token":"...","accion":"leer" | "agregar" | "actualizar" | "actualizarVarios" | "comentar" | "agregarPersona" |
+//     "quitarPersona" | "guardarListas" | "leerAjustes" | "guardarAjustes" | "enviarResumenSemanal", "datos":{...}}
 var CLAVE_TOKEN_API = 'panel_api_token_v1';
 
 function crearTokenApi() {
@@ -1223,34 +921,31 @@ function tokenOk_(recibido) {
 }
 
 function apiLeer_() {
-  var tareas = leerTareas_().map(function (t) {
-    var e = leerExtrasCache_[t.clave] || {};
-    return {
-      tarea: t.tarea, estado: t.estado, responsables: t.resp, prioridad: t.prioridad, local: t.local,
-      fecha: t.fecha ? isoDe_(t.fecha) : '', hora: t.hora, horaFin: t.hf, notas: t.notas, hoja: t.tab,
-      checklist: e.c || [], etiquetas: e.tags || [], comentarios: e.com || [],
-      ultimoCambio: e.his && e.his.length ? String(e.his[e.his.length - 1].f || '').slice(0, 10) : '',
-      bloqueo: e.blq ? {m: e.blq.m || '', q: e.blq.q || '', d: e.blq.d || ''} : null
-    };
-  });
-  return {tareas: tareas, config: PESTANAS, personal: personal_(), hora: ahoraTxt_()};
+  var coms = leerComentarios_();
+  var tareas = leerPendientes_().tareas.map(function (t) { return tareaJson_(t, coms[t.id]); });
+  var l = listas_();
+  return {tareas: tareas, config: configAnterior_(l), listas: l, protegidas: ESTADOS_PROTEGIDOS, personal: personal_(), hora: ahoraTxt_()};
 }
-var leerExtrasCache_ = {};
 
 function doPost(e) {
   try {
     var cuerpo = JSON.parse((e && e.postData && e.postData.contents) || '{}');
     if (!tokenOk_(cuerpo.token)) return respuestaJson_({ok: false, error: 'No autorizado.'});
     var d = cuerpo.datos || {};
+    asegurarDatos_();
     var r;
     switch (cuerpo.accion) {
-      case 'leer': leerExtrasCache_ = leerExtras_(); r = apiLeer_(); break;
+      case 'leer': r = apiLeer_(); break;
       case 'agregar': r = agregarPendiente(d); break;
       case 'actualizar': r = actualizarPendiente(d); break;
+      case 'actualizarVarios': r = actualizarVarios(d); break;
       case 'comentar': r = agregarComentario(d); break;
-      case 'borrarComentario': r = borrarComentario(d); break;
       case 'agregarPersona': r = agregarPersona(d); break;
       case 'quitarPersona': r = quitarPersona(d.nombre); break;
+      case 'guardarListas': r = guardarListas(d); break;
+      case 'leerAjustes': r = {ajustes: leerAjustes_(), personal: personal_()}; break;
+      case 'guardarAjustes': r = {ajustes: guardarAjustes(d), personal: personal_()}; break;
+      case 'enviarResumenSemanal': r = enviarResumenSemanal(); break;
       default: throw new Error('Acción no válida.');
     }
     return respuestaJson_({ok: true, resultado: r});
