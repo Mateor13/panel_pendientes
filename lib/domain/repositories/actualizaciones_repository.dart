@@ -5,6 +5,9 @@ abstract class ActualizacionesRepository {
   /// La app puede actualizarse sola (APK de Android con la dirección del sitio).
   bool get disponible;
 
+  /// Versión instalada, p. ej. «1.3.1 (7)»; null si no se puede saber (web).
+  Future<String?> versionInstalada();
+
   /// La versión nueva para este teléfono, o null si ya está al día.
   Future<Actualizacion?> buscar();
 

@@ -22,6 +22,13 @@ class ActualizacionNotifier extends ChangeNotifier {
   DateTime? _ultimaBusqueda;
   bool _descartada = false;
   AppLifecycleListener? _oyente;
+  String? _versionInstalada;
+  bool _buscando = false;
+
+  /// Versión de la app instalada (solo Android), para mostrarla en Ajustes.
+  String? get versionInstalada => _versionInstalada;
+  bool get puedeActualizarse => _repo.disponible;
+  bool get buscando => _buscando;
 
   EstadoActualizacion get estado => _estado;
   Actualizacion? get nueva => _nueva;
@@ -33,6 +40,10 @@ class ActualizacionNotifier extends ChangeNotifier {
 
   /// Primera búsqueda y búsquedas al volver a la app.
   void iniciar() {
+    _repo.versionInstalada().then((v) {
+      _versionInstalada = v;
+      notifyListeners();
+    }, onError: (Object _) {});
     if (!_repo.disponible) return;
     _oyente = AppLifecycleListener(onResume: _alVolver);
     buscar(forzar: true);
@@ -53,6 +64,8 @@ class ActualizacionNotifier extends ChangeNotifier {
     final ahora = _reloj();
     if (!forzar && _ultimaBusqueda != null && ahora.difference(_ultimaBusqueda!) < intervalo) return;
     _ultimaBusqueda = ahora;
+    _buscando = true;
+    notifyListeners();
     try {
       final nueva = await _repo.buscar();
       if (nueva == null) {
@@ -66,6 +79,7 @@ class ActualizacionNotifier extends ChangeNotifier {
       // Sin internet o el sitio no responde: no se molesta; se vuelve a intentar al volver a la app.
       _ultimaBusqueda = null;
     }
+    _buscando = false;
     notifyListeners();
   }
 
@@ -96,6 +110,18 @@ class ActualizacionNotifier extends ChangeNotifier {
       _error = 'No se pudo actualizar. Intenta de nuevo.';
     }
     notifyListeners();
+  }
+
+  /// Botón «Buscar actualizaciones» de Ajustes: busca ya y vuelve a mostrar el aviso aunque se hubiera cerrado.
+  /// Devuelve un texto para mostrar.
+  Future<String> buscarAhora() async {
+    _descartada = false;
+    await buscar(forzar: true);
+    if (_ultimaBusqueda == null) return 'No pude buscar. Revisa tu internet.';
+    final n = _nueva;
+    return _estado == EstadoActualizacion.alDia || n == null
+        ? 'Tienes la última versión.'
+        : 'Hay una versión nueva (${n.version}): usa el aviso de arriba en la pantalla principal.';
   }
 
   /// Oculta el aviso hasta que salga otra versión.

@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 import '../../domain/entities/persona.dart';
+import '../state/actualizacion_notifier.dart';
 import '../state/ajustes_notifier.dart';
 import '../state/panel_notifier.dart';
 import '../theme/tema.dart';
@@ -231,6 +232,8 @@ class _AjustesPageState extends State<AjustesPage> {
                       children: [EditorAvisos()],
                     ),
                   ),
+                  const SizedBox(height: 16),
+                  const _Version(),
                 ],
               ),
             ),
@@ -283,6 +286,47 @@ class _Tarjeta extends StatelessWidget {
           ],
         ),
       ),
+    );
+  }
+}
+
+/// Versión instalada y botón para buscar una nueva (solo en la APK).
+class _Version extends StatefulWidget {
+  const _Version();
+
+  @override
+  State<_Version> createState() => _VersionState();
+}
+
+class _VersionState extends State<_Version> {
+  String _mensaje = '';
+
+  Future<void> _buscar() async {
+    final a = context.read<ActualizacionNotifier>();
+    setState(() => _mensaje = 'Buscando…');
+    final m = await a.buscarAhora();
+    if (mounted) setState(() => _mensaje = m);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final a = context.watch<ActualizacionNotifier>();
+    final version = a.versionInstalada;
+    if (version == null && !a.puedeActualizarse) return const SizedBox.shrink();
+    final esquema = Theme.of(context).colorScheme;
+    return Column(
+      children: [
+        Text('Pendientes ${version ?? ''}'.trim(), style: TextStyle(color: esquema.onSurfaceVariant)),
+        if (a.puedeActualizarse)
+          TextButton.icon(
+            onPressed: a.buscando ? null : _buscar,
+            icon: const Icon(Icons.system_update_rounded, size: 18),
+            label: const Text('Buscar actualizaciones'),
+          ),
+        if (_mensaje.isNotEmpty)
+          Text(_mensaje,
+              textAlign: TextAlign.center, style: TextStyle(color: esquema.onSurfaceVariant, fontSize: 12.5)),
+      ],
     );
   }
 }

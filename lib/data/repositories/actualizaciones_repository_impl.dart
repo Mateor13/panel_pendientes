@@ -34,6 +34,13 @@ class ActualizacionesRepositoryImpl implements ActualizacionesRepository {
       Map<String, dynamic>.from(await _canal.invokeMethod<Map<Object?, Object?>>('info') ?? const {});
 
   @override
+  Future<String?> versionInstalada() async {
+    if (kIsWeb || !Platform.isAndroid) return null;
+    final info = await _info();
+    return '${info['version']} (${Actualizacion.buildInstalado((info['codigo'] as num?)?.toInt() ?? 0)})';
+  }
+
+  @override
   Future<Actualizacion?> buscar() async {
     if (!disponible) return null;
     final resp = await _http

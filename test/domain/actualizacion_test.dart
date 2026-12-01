@@ -21,6 +21,8 @@ class _Repo implements ActualizacionesRepository {
   @override
   bool get disponible => true;
   @override
+  Future<String?> versionInstalada() async => '1.3.0 (6)';
+  @override
   Future<Actualizacion?> buscar() async {
     busquedas++;
     if (fallaBuscar) throw Exception('sin internet');
