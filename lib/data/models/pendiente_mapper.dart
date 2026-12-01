@@ -81,15 +81,11 @@ class PendienteMapper {
     }
     int entero(Object? v, int defecto) => v is num ? v.toInt() : int.tryParse('$v') ?? defecto;
     final dia = entero(a['dia'], 1).clamp(0, 6);
-    final hora = entero(a['hora'], 7).clamp(0, 23);
     return AvisosCorreo(
       correos: correos,
       semanal: a['semanal'] == true,
       dia: dia == 0 ? DateTime.sunday : dia,
-      horaSemanal: entero(a['horaSemanal'], hora).clamp(0, 23),
-      diario: a['diario'] == true,
-      aviso: a['aviso'] == true,
-      hora: hora,
+      horaSemanal: entero(a['horaSemanal'], 7).clamp(0, 23),
     );
   }
 
@@ -98,9 +94,6 @@ class PendienteMapper {
         'semanal': a.semanal,
         'dia': a.dia % 7,
         'horaSemanal': a.horaSemanal,
-        'diario': a.diario,
-        'aviso': a.aviso,
-        'hora': a.hora,
       };
 
   /// Lista de personal; si el panel no la manda (versión antigua), Mateo y Joss.

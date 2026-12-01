@@ -2,7 +2,9 @@
 
 App móvil para ver y editar los pendientes del personal (Mateo, Joss y quien se agregue): calendario mensual/semanal, lista con búsqueda,
 tablero por estado (arrastrar y soltar), checklist y comentarios. Usa como backend el **Panel de Pendientes**
-publicado en Google Apps Script (`doPost` con token).
+publicado en Google Apps Script: [app-script/code.gs](app-script/code.gs) es solo una API (`doPost` con token), sin
+interfaz propia. Para actualizarla se pega en *Extensiones → Apps Script* de la hoja y se implementa una nueva versión
+(*Implementar → Gestionar implementaciones → editar → Nueva versión*), así la URL `/exec` no cambia.
 
 ## Puesta en marcha
 
@@ -69,7 +71,6 @@ Android: `flutter_secure_storage` necesita `minSdkVersion 23` en `android/app/bu
 La lista de personas la manda el panel. Desde **Ajustes → Personal** se agrega a alguien (se crea su pestaña en la
 hoja de cálculo y aparece con su color en filtros, calendario y formulario) o se le quita. Mateo y Joss no se pueden
 quitar. Reglas: dos o más personas del personal en un pendiente = «Compartidas»; una sola = es suya; ninguna = según la pestaña.
-Requiere la versión del `Code.gs` con `agregarPersona`/`quitarPersona`.
 
 ## Filtros
 
@@ -88,10 +89,16 @@ un cambio en una pantalla se ve en la otra. El tablero también los usa, salvo e
 - **Franja de color** por prioridad, **modo compacto** (botón de la barra superior), enlaces tocables y @menciones en notas y comentarios.
 - **Sin conexión:** se muestra la última copia del panel; para cambiar algo hace falta conexión.
 
-Requiere el `Code.gs` nuevo (la API manda `ultimoCambio` y `bloqueo`). El script `tool/configurar_android.dart` agrega lo que `url_launcher` necesita en `AndroidManifest.xml`.
+El script `tool/configurar_android.dart` agrega lo que `url_launcher` necesita en `AndroidManifest.xml`.
 
 No incluido: notificaciones push en el teléfono, foto desde la cámara y widget de pantalla de inicio (necesitan
-configuración nativa de Android/iOS). Los recordatorios por correo los manda el panel (Ajustes del panel web).
+configuración nativa de Android/iOS).
+
+## Ajustes compartidos
+
+- **Opciones de los pendientes:** estados, prioridades y locales nuevos para todo el equipo (los de la hoja son fijos).
+- **Resumen semanal por correo:** el día y la hora que se elijan, cada persona recibe lo completado en los últimos 7 días,
+  lo atrasado y lo que vence en los próximos 7. Lo envía el Apps Script con un disparador semanal.
 
 ## Calendario: mover entre días
 
