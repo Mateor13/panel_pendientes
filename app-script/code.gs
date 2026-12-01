@@ -43,7 +43,7 @@ var HOJA_EQUIPO = 'EQUIPO DINAMITA';
 
 function normNombre_(s) {
   var t = String(s == null ? '' : s);
-  try { t = t.normalize('NFD').replace(/[̀-ͯ]/g, ''); } catch (e) { /* sin normalize */ }
+  try { t = t.normalize('NFD').replace(/[\u0300-\u036f]/g, ''); } catch (e) { /* sin normalize */ }
   return t.toLowerCase().replace(/\s+/g, ' ').trim();
 }
 
