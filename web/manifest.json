@@ -1,11 +1,11 @@
 {
-    "name": "panel_pendientes",
-    "short_name": "panel_pendientes",
+    "name": "Pendientes",
+    "short_name": "Pendientes",
     "start_url": ".",
     "display": "standalone",
-    "background_color": "#0175C2",
-    "theme_color": "#0175C2",
-    "description": "A new Flutter project.",
+    "background_color": "#FFFFFF",
+    "theme_color": "#FF7466",
+    "description": "Panel de pendientes",
     "orientation": "portrait-primary",
     "prefer_related_applications": false,
     "icons": [
