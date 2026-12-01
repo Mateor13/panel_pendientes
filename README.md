@@ -64,6 +64,10 @@ bash tool/publicar.sh apk    # solo las APK (reutiliza la última web compilada)
 El script se detiene si fallan el análisis o las pruebas, o si encuentra el token, la clave o la URL del panel
 dentro de lo que va a publicar.
 
+**Solo se publica con el script.** Vercel no puede compilar la app de Flutter desde el repositorio: un despliegue
+automático desde GitHub sube un sitio vacío (todo da 404). Por eso el `vercel.json` de la raíz desactiva los
+despliegues desde Git (`git.deploymentEnabled: false`); el que usa el sitio es `vercel/vercel.json`.
+
 **Firma de la APK:** `android/key.properties` y `android/pendientes-firma.jks` (fuera de git). Guarda una copia de
 los dos en un lugar seguro: sin ellos, una APK nueva no se instala encima de la anterior (habría que desinstalar).
 Antes de cada versión nueva sube `version:` en `pubspec.yaml` (p. ej. `1.3.0+6` → `1.3.1+7`): la app compara
