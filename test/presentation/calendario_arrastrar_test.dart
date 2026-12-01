@@ -197,4 +197,30 @@ void main() {
     await tester.pumpAndSettle();
     expect(repo.cambios['Llamar al DJ'], destino);
   });
+
+  testWidgets('en el teléfono, tocar un día del mes abre sus pendientes y se puede pasar al siguiente', (tester) async {
+    await _montar(tester, const Size(400, 900));
+    final hoy = soloDia(DateTime.now());
+    await tester.tap(find.byKey(ValueKey('celda-${fechaIso(hoy)}')));
+    await tester.pumpAndSettle();
+    final hoja = find.byType(BottomSheet);
+    expect(hoja, findsOneWidget);
+    expect(find.descendant(of: hoja, matching: find.text('Llamar al DJ')), findsOneWidget);
+    // En la hoja no se ofrece arrastrar (el calendario queda tapado).
+    expect(find.descendant(of: hoja, matching: find.textContaining('arrastra')), findsNothing);
+
+    await tester.tap(find.byTooltip('Día siguiente'));
+    await tester.pumpAndSettle();
+    expect(find.descendant(of: hoja, matching: find.text('Nada para este día')), findsOneWidget);
+    await tester.tap(find.byTooltip('Día anterior'));
+    await tester.pumpAndSettle();
+    expect(find.descendant(of: hoja, matching: find.text('Llamar al DJ')), findsOneWidget);
+  });
+
+  testWidgets('en escritorio, tocar un día no abre la hoja (la agenda ya está al lado)', (tester) async {
+    await _montar(tester, const Size(1500, 1100));
+    await tester.tap(find.byKey(ValueKey('celda-${fechaIso(_otroDia())}')));
+    await tester.pumpAndSettle();
+    expect(find.byType(BottomSheet), findsNothing);
+  });
 }

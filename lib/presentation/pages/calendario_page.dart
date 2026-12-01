@@ -42,6 +42,22 @@ class _CalendarioPageState extends State<CalendarioPage> {
     });
   }
 
+  /// Hoja con los pendientes de un día, con flechas para pasar al anterior o al siguiente.
+  /// Al cerrarla, el calendario queda en el último día que se vio.
+  Future<void> _abrirDia(DateTime dia) => showModalBottomSheet<void>(
+        context: context,
+        isScrollControlled: true,
+        useSafeArea: true,
+        showDragHandle: true,
+        builder: (_) => _HojaDia(
+          inicial: dia,
+          alCambiarDia: (d) => setState(() {
+            _seleccionado = d;
+            _enfocado = d;
+          }),
+        ),
+      );
+
   void _irAHoy() => setState(() {
         _enfocado = DateTime.now();
         _seleccionado = soloDia(DateTime.now());
@@ -84,10 +100,14 @@ class _CalendarioPageState extends State<CalendarioPage> {
               daysOfWeekHeight: 32,
               selectedDayPredicate: (d) => mismoDia(d, _seleccionado),
               eventLoader: (d) => pendientesDelDia(visibles, d),
-              onDaySelected: (sel, foco) => setState(() {
-                _seleccionado = soloDia(sel);
-                _enfocado = foco;
-              }),
+              onDaySelected: (sel, foco) {
+                setState(() {
+                  _seleccionado = soloDia(sel);
+                  _enfocado = foco;
+                });
+                // En el teléfono, con el mes a la vista la lista del día queda muy abajo: se abre el día.
+                if (!amplio && _formato == CalendarFormat.month) _abrirDia(soloDia(sel));
+              },
               onFormatChanged: (f) => setState(() => _formato = f),
               onPageChanged: (foco) => setState(() => _enfocado = foco),
               calendarBuilders: CalendarBuilders<Pendiente>(
@@ -433,10 +453,21 @@ class _Evento extends StatelessWidget {
 
 /// Agenda del día: línea de tiempo con la hora a la izquierda y un botón para agregar en ese día.
 class _Agenda extends StatelessWidget {
-  const _Agenda({required this.dia, required this.pendientes});
+  const _Agenda({
+    required this.dia,
+    required this.pendientes,
+    this.arrastrable = true,
+    this.alAnterior,
+    this.alSiguiente,
+  });
 
   final DateTime dia;
   final List<Pendiente> pendientes;
+
+  /// En la hoja del día el calendario queda tapado: no se puede arrastrar a otro día.
+  final bool arrastrable;
+  final VoidCallback? alAnterior;
+  final VoidCallback? alSiguiente;
 
   @override
   Widget build(BuildContext context) {
@@ -488,13 +519,25 @@ class _Agenda extends StatelessWidget {
                       Text(
                         pendientes.isEmpty
                             ? 'Día libre'
-                            : '${pendientes.length} ${pendientes.length == 1 ? 'pendiente' : 'pendientes'} · '
-                                '${esAmplio(context) ? 'arrastra' : 'mantén pulsado y arrastra'} a otro día para moverlo',
+                            : '${pendientes.length} ${pendientes.length == 1 ? 'pendiente' : 'pendientes'}'
+                                '${!arrastrable ? '' : ' · ${esAmplio(context) ? 'arrastra' : 'mantén pulsado y arrastra'} a otro día para moverlo'}',
                         style: Theme.of(context).textTheme.bodySmall?.copyWith(color: esquema.onSurfaceVariant),
                       ),
                     ],
                   ),
                 ),
+                if (alAnterior != null)
+                  IconButton(
+                    tooltip: 'Día anterior',
+                    icon: const Icon(Icons.chevron_left_rounded),
+                    onPressed: alAnterior,
+                  ),
+                if (alSiguiente != null)
+                  IconButton(
+                    tooltip: 'Día siguiente',
+                    icon: const Icon(Icons.chevron_right_rounded),
+                    onPressed: alSiguiente,
+                  ),
                 IconButton(
                   tooltip: 'Agendar por voz en este día',
                   icon: const Icon(Icons.mic_none_rounded),
@@ -523,7 +566,10 @@ class _Agenda extends StatelessWidget {
                       key: ValueKey(dia),
                       padding: const EdgeInsets.fromLTRB(8, 8, 8, 88),
                       itemCount: pendientes.length,
-                      itemBuilder: (_, i) => Aparecer(retraso: i, child: _ItemAgenda(pendiente: pendientes[i])),
+                      itemBuilder: (_, i) => Aparecer(
+                        retraso: i,
+                        child: _ItemAgenda(pendiente: pendientes[i], arrastrable: arrastrable),
+                      ),
                     ),
             ),
           ),
@@ -534,9 +580,10 @@ class _Agenda extends StatelessWidget {
 }
 
 class _ItemAgenda extends StatelessWidget {
-  const _ItemAgenda({required this.pendiente});
+  const _ItemAgenda({required this.pendiente, this.arrastrable = true});
 
   final Pendiente pendiente;
+  final bool arrastrable;
 
   @override
   Widget build(BuildContext context) {
@@ -629,9 +676,50 @@ class _ItemAgenda extends StatelessWidget {
     // Se arrastra a otro día del calendario. En el teléfono hay que mantenerlo pulsado (para poder desplazarse).
     final feedback = _Arrastrando(pendiente: p, personal: personal);
     final mientras = Opacity(opacity: 0.35, child: item);
+    if (!arrastrable) return item;
     return esAmplio(context)
         ? Draggable<Pendiente>(data: p, feedback: feedback, childWhenDragging: mientras, child: item)
         : LongPressDraggable<Pendiente>(data: p, feedback: feedback, childWhenDragging: mientras, child: item);
+  }
+}
+
+/// Los pendientes de un día a pantalla casi completa (teléfono, vista de mes). Se actualiza sola si cambian
+/// los pendientes o los filtros, y se puede pasar al día anterior o al siguiente.
+class _HojaDia extends StatefulWidget {
+  const _HojaDia({required this.inicial, required this.alCambiarDia});
+
+  final DateTime inicial;
+  final ValueChanged<DateTime> alCambiarDia;
+
+  @override
+  State<_HojaDia> createState() => _HojaDiaState();
+}
+
+class _HojaDiaState extends State<_HojaDia> {
+  late DateTime _dia = widget.inicial;
+
+  void _mover(int dias) {
+    setState(() => _dia = soloDia(_dia.add(Duration(days: dias, hours: 12))));
+    widget.alCambiarDia(_dia);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final visibles = context.watch<PanelNotifier>().filtrados();
+    final pendientes = _CalendarioPageState._ordenarPorHora(pendientesDelDia(visibles, _dia));
+    return SizedBox(
+      height: MediaQuery.sizeOf(context).height * 0.78,
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(8, 0, 8, 8),
+        child: _Agenda(
+          dia: _dia,
+          pendientes: pendientes,
+          arrastrable: false,
+          alAnterior: () => _mover(-1),
+          alSiguiente: () => _mover(1),
+        ),
+      ),
+    );
   }
 }
 
