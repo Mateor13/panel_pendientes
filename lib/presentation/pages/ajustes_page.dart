@@ -6,8 +6,10 @@ import '../state/ajustes_notifier.dart';
 import '../state/panel_notifier.dart';
 import '../theme/tema.dart';
 import '../widgets/comunes.dart';
+import '../widgets/editor_avisos.dart';
+import '../widgets/editor_opciones.dart';
 
-/// Ajustes: quién está usando la app y el personal del panel.
+/// Ajustes: quién está usando la app, el personal, las opciones de los pendientes y el resumen semanal.
 /// La URL y el token no se escriben aquí: vienen del archivo .env al compilar.
 class AjustesPage extends StatefulWidget {
   const AjustesPage({super.key});
@@ -209,6 +211,26 @@ class _AjustesPageState extends State<AjustesPage> {
                   Aparecer(child: sesion),
                   const SizedBox(height: 16),
                   Aparecer(retraso: 1, child: equipo),
+                  const SizedBox(height: 16),
+                  const Aparecer(
+                    retraso: 2,
+                    child: _Tarjeta(
+                      icono: Icons.tune_rounded,
+                      titulo: 'Opciones de los pendientes',
+                      subtitulo: 'Estados, prioridades y locales que se pueden elegir en todo el equipo.',
+                      children: [EditorOpciones()],
+                    ),
+                  ),
+                  const SizedBox(height: 16),
+                  const Aparecer(
+                    retraso: 3,
+                    child: _Tarjeta(
+                      icono: Icons.mark_email_unread_outlined,
+                      titulo: 'Resumen semanal por correo',
+                      subtitulo: 'Un correo el día que elijas con lo completado, lo atrasado y lo que viene.',
+                      children: [EditorAvisos()],
+                    ),
+                  ),
                 ],
               ),
             ),

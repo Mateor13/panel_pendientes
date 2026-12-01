@@ -27,6 +27,14 @@ class _Remoto implements PanelRemoteDataSource {
   Future<List<String>> agregarPersona(Map<String, dynamic> datos) async => const [];
   @override
   Future<List<String>> quitarPersona(String nombre) async => const [];
+  @override
+  Future<void> guardarOpciones(Map<String, dynamic> datos) async {}
+  @override
+  Future<Map<String, dynamic>> leerAjustes() async => const {};
+  @override
+  Future<Map<String, dynamic>> guardarAjustes(Map<String, dynamic> datos) async => const {};
+  @override
+  Future<Map<String, dynamic>> enviarResumenSemanal() async => const {};
 }
 
 class _Cache implements PanelCache {

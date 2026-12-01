@@ -8,6 +8,10 @@ abstract class PanelRemoteDataSource {
   Future<void> comentar(Map<String, dynamic> datos);
   Future<List<String>> agregarPersona(Map<String, dynamic> datos);
   Future<List<String>> quitarPersona(String nombre);
+  Future<void> guardarOpciones(Map<String, dynamic> datos);
+  Future<Map<String, dynamic>> leerAjustes();
+  Future<Map<String, dynamic>> guardarAjustes(Map<String, dynamic> datos);
+  Future<Map<String, dynamic>> enviarResumenSemanal();
 }
 
 class PanelRemoteDataSourceImpl implements PanelRemoteDataSource {
@@ -36,4 +40,19 @@ class PanelRemoteDataSourceImpl implements PanelRemoteDataSource {
   @override
   Future<List<String>> quitarPersona(String nombre) async =>
       _personal(await _cliente.llamar('quitarPersona', {'nombre': nombre}));
+
+  @override
+  Future<void> guardarOpciones(Map<String, dynamic> datos) => _cliente.llamar('guardarOpciones', datos);
+
+  Map<String, dynamic> _mapa(dynamic r) => r is Map ? Map<String, dynamic>.from(r) : <String, dynamic>{};
+
+  @override
+  Future<Map<String, dynamic>> leerAjustes() async => _mapa(await _cliente.llamar('leerAjustes'));
+
+  @override
+  Future<Map<String, dynamic>> guardarAjustes(Map<String, dynamic> datos) async =>
+      _mapa(await _cliente.llamar('guardarAjustes', datos));
+
+  @override
+  Future<Map<String, dynamic>> enviarResumenSemanal() async => _mapa(await _cliente.llamar('enviarResumenSemanal'));
 }

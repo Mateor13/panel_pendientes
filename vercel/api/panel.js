@@ -12,6 +12,7 @@ import { timingSafeEqual } from 'node:crypto';
 
 const ACCIONES = new Set([
   'leer', 'agregar', 'actualizar', 'comentar', 'borrarComentario', 'agregarPersona', 'quitarPersona',
+  'guardarOpciones', 'leerAjustes', 'guardarAjustes', 'enviarResumenSemanal',
 ]);
 
 function mismaClave(recibida, real) {

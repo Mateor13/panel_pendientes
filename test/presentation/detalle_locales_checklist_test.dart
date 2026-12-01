@@ -157,5 +157,24 @@ void main() {
     await tester.pumpAndSettle();
     expect(repo.ultimos.last.locales, ['IDV', 'LDU']);
     expect(find.text('LDU'), findsOneWidget);
+
+    // Notas: aunque esté vacía se puede añadir.
+    await tester.tap(find.text('Toca para añadir una nota.'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField).last, 'Llevar extensiones');
+    await tester.tap(find.widgetWithText(FilledButton, 'Guardar'));
+    await tester.pumpAndSettle();
+    expect(repo.ultimos.last.notas, 'Llevar extensiones');
+    expect(find.text('Llevar extensiones'), findsOneWidget);
+
+    // Renombrar: la página sigue mostrando el pendiente con su nombre nuevo.
+    await tester.tap(find.text('Montaje'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField).last, 'Montaje escenario');
+    await tester.tap(find.widgetWithText(FilledButton, 'Guardar'));
+    await tester.pumpAndSettle();
+    expect(repo.ultimos.last.tarea, 'Montaje escenario');
+    expect(find.text('Montaje escenario'), findsOneWidget);
+    expect(find.text('Este pendiente ya no existe'), findsNothing);
   });
 }

@@ -50,11 +50,73 @@ function personal_() { return BASE_PERSONAL.concat(personasExtra_()); }
 
 function tabDe_(nombre) { return nombre === 'Mateo' ? 'MATEO' : (nombre === 'Joss' ? 'JOSS' : String(nombre).toUpperCase()); }
 
-function construirPestanas_() {
+// ---------- Opciones agregadas desde la app (estados, prioridades y locales nuevos) ----------
+// Se suman a las de todas las pestañas. Las de PESTANAS_BASE son fijas (las usa la hoja).
+var CLAVE_OPCIONES = 'panel_opciones_v1';
+var TIPOS_OPCION = ['estados', 'prioridades', 'locales'];
+var MAX_OPCIONES = 40;
+
+function opcionesExtra_() {
   var o = {};
-  Object.keys(PESTANAS_BASE).forEach(function (k) { o[k] = PESTANAS_BASE[k]; });
-  personasExtra_().forEach(function (n) { o[tabDe_(n)] = PESTANAS_BASE[HOJA_EQUIPO]; });
+  try { o = JSON.parse(PropertiesService.getScriptProperties().getProperty(CLAVE_OPCIONES) || '{}') || {}; } catch (e) { o = {}; }
+  var r = {};
+  TIPOS_OPCION.forEach(function (t) {
+    r[t] = Array.isArray(o[t]) ? o[t].filter(function (x) { return typeof x === 'string' && x; }) : [];
+  });
+  return r;
+}
+
+function unirSinRepetir_(base, extra) {
+  var vistos = {}, out = [];
+  base.concat(extra).forEach(function (x) {
+    var k = clave_(x);
+    if (!vistos[k]) { vistos[k] = 1; out.push(x); }
+  });
+  return out;
+}
+
+function construirPestanas_() {
+  var o = {}, extra = opcionesExtra_();
+  var con = function (cfg) {
+    return {
+      estados: unirSinRepetir_(cfg.estados, extra.estados),
+      prioridades: unirSinRepetir_(cfg.prioridades, extra.prioridades),
+      locales: unirSinRepetir_(cfg.locales, extra.locales)
+    };
+  };
+  Object.keys(PESTANAS_BASE).forEach(function (k) { o[k] = con(PESTANAS_BASE[k]); });
+  personasExtra_().forEach(function (n) { o[tabDe_(n)] = con(PESTANAS_BASE[HOJA_EQUIPO]); });
   return o;
+}
+
+/**
+ * Reemplaza las opciones agregadas. o = {estados: [..], prioridades: [..], locales: [..]}.
+ * Quitar una opción no cambia los pendientes que ya la usan.
+ */
+function guardarOpciones(o) {
+  o = o || {};
+  var base = {};
+  TIPOS_OPCION.forEach(function (t) {
+    base[t] = {};
+    Object.keys(PESTANAS_BASE).forEach(function (k) { PESTANAS_BASE[k][t].forEach(function (x) { base[t][clave_(x)] = 1; }); });
+  });
+  var r = {};
+  TIPOS_OPCION.forEach(function (t) {
+    var vistos = {};
+    r[t] = (Array.isArray(o[t]) ? o[t] : []).map(function (x) { return limpiar_(x, 30); }).filter(function (x) {
+      var k = clave_(x);
+      if (!x || base[t][k] || vistos[k]) return false;
+      vistos[k] = 1;
+      return true;
+    });
+    if (r[t].length > MAX_OPCIONES) throw new Error('Máximo ' + MAX_OPCIONES + ' ' + t + ' agregados.');
+    r[t].forEach(function (x) {
+      if (/^[=+\-@]/.test(x) || /,/.test(x)) throw new Error('«' + x + '» no puede empezar con = + - @ ni llevar comas.');
+    });
+  });
+  PropertiesService.getScriptProperties().setProperty(CLAVE_OPCIONES, JSON.stringify(r));
+  PESTANAS = construirPestanas_();
+  return {config: PESTANAS, opcionesExtra: r};
 }
 var PESTANAS = construirPestanas_();
 
@@ -186,6 +248,13 @@ function getData() {
 
 function limpiar_(s, max) {
   return String(s == null ? '' : s).replace(/\s+/g, ' ').trim().slice(0, max);
+}
+
+// Notas: se conservan los saltos de línea (sin líneas vacías de más).
+function limpiarNotas_(s) {
+  return String(s == null ? '' : s).replace(/\r/g, '').split('\n')
+    .map(function (l) { return l.replace(/[ \t]+/g, ' ').trim(); }).join('\n')
+    .replace(/\n{3,}/g, '\n\n').trim().slice(0, 2000);
 }
 
 // Un texto que empieza con = + - @ se guardaría como fórmula: se fuerza a texto.
@@ -568,7 +637,7 @@ function agregarPendiente(p) {
   if (!responsables) throw new Error('Indica al menos un responsable.');
 
   var locales = (p.locales || []).filter(function (l) { return cfg.locales.indexOf(l) >= 0; }).join(', ');
-  var notas = limpiar_(p.notas, 500);
+  var notas = limpiarNotas_(p.notas);
   var hora = horaValida_(p.hora);
   var horaFin = horaValida_(p.horaFin);
   if (horaFin && !hora) throw new Error('La hora de fin necesita una hora de inicio.');
@@ -692,7 +761,7 @@ function actualizarPendiente(p) {
     if (!responsables) throw new Error('Indica al menos un responsable.');
   }
   var notas = null;
-  if ('notas' in c) notas = limpiar_(c.notas, 500);
+  if ('notas' in c) notas = limpiarNotas_(c.notas);
   var campos = {};
   if ('hora' in c) campos.h = horaValida_(c.hora);
   if ('checklist' in c) campos.c = limpiarLista_(c.checklist);
@@ -913,14 +982,23 @@ function borrarComentario(p) {
 
 // ---------- Ajustes, recordatorios y resumen semanal por correo ----------
 var CLAVE_AJUSTES = 'panel_ajustes_v1';
-var AJUSTES_BASE = {correos: {Mateo: '', Joss: ''}, diario: false, aviso: false, semanal: false, hora: 7};
+var AJUSTES_BASE = {correos: {Mateo: '', Joss: ''}, diario: false, aviso: false, semanal: false, hora: 7, dia: 1, horaSemanal: 7};
+// dia: 0 = domingo … 6 = sábado (como Date.getDay()).
+var DIAS_SEMANA = ['SUNDAY', 'MONDAY', 'TUESDAY', 'WEDNESDAY', 'THURSDAY', 'FRIDAY', 'SATURDAY'];
+
+function horaDe_(v, defecto) {
+  var h = parseInt(v, 10);
+  return h >= 0 && h <= 23 ? h : defecto;
+}
 
 function leerAjustes_() {
   var a = {};
   try { a = JSON.parse(PropertiesService.getScriptProperties().getProperty(CLAVE_AJUSTES) || '{}'); } catch (e) { a = {}; }
-  var o = {correos: {}, diario: !!a.diario, aviso: !!a.aviso, semanal: !!a.semanal, hora: 7};
+  var o = {correos: {}, diario: !!a.diario, aviso: !!a.aviso, semanal: !!a.semanal, hora: horaDe_(a.hora, 7)};
+  o.horaSemanal = horaDe_(a.horaSemanal, o.hora);
+  var d = parseInt(a.dia, 10);
+  o.dia = d >= 0 && d <= 6 ? d : 1;
   personal_().forEach(function (n) { o.correos[n] = String((a.correos && a.correos[n]) || ''); });
-  if (typeof a.hora === 'number' && a.hora >= 0 && a.hora <= 23) o.hora = Math.floor(a.hora);
   return o;
 }
 
@@ -943,7 +1021,12 @@ function leerAjustes() {
  */
 function guardarAjustes(a) {
   a = a || {};
+  var previo = leerAjustes_();
   var o = {correos: {}, diario: !!a.diario, aviso: !!a.aviso, semanal: !!a.semanal, hora: 7};
+  // El panel web no manda el día ni la hora del resumen: se conservan los que había.
+  var d = parseInt(a.dia, 10);
+  o.dia = d >= 0 && d <= 6 ? d : previo.dia;
+  o.horaSemanal = horaDe_(a.horaSemanal, previo.horaSemanal);
   personal_().forEach(function (n) {
     var v = String((a.correos && a.correos[n]) || '').trim();
     if (v && !/^[^\s@,;]+@[^\s@,;]+\.[^\s@,;]+$/.test(v)) throw new Error('El correo de ' + n + ' no es válido.');
@@ -958,7 +1041,7 @@ function guardarAjustes(a) {
   triggersPanel_().forEach(function (t) { ScriptApp.deleteTrigger(t); });
   if (o.diario) ScriptApp.newTrigger('panelRecordatorioDiario').timeBased().everyDays(1).atHour(o.hora).create();
   if (o.aviso) ScriptApp.newTrigger('panelRecordatorioHora').timeBased().everyMinutes(30).create();
-  if (o.semanal) ScriptApp.newTrigger('panelResumenSemanal').timeBased().onWeekDay(ScriptApp.WeekDay.MONDAY).atHour(o.hora).create();
+  if (o.semanal) ScriptApp.newTrigger('panelResumenSemanal').timeBased().onWeekDay(ScriptApp.WeekDay[DIAS_SEMANA[o.dia]]).atHour(o.horaSemanal).create();
   return leerAjustes();
 }
 
@@ -1006,6 +1089,7 @@ function esc_(s) { return String(s == null ? '' : s).replace(/[&<>"]/g, function
 
 function lineaTarea_(t) {
   var q = [];
+  if (t.fecha) q.push(fmtCorta_(t.fecha));
   if (t.hora) q.push(t.hora + (t.hf ? '–' + t.hf : ''));
   if (t.prioridad) q.push(t.prioridad);
   if (t.local) q.push(t.local);
@@ -1088,10 +1172,21 @@ function panelRecordatorioHora() {
   return env;
 }
 
-// Disparador semanal (lunes): qué se completó, qué está atrasado y qué viene.
+// Disparador semanal (el día elegido en Ajustes): qué se completó, qué está atrasado y qué viene.
 function panelResumenSemanal() {
+  return resumenSemanal_(false);
+}
+
+// Botón "Enviar ahora" de la app: manda el resumen aunque el envío automático esté apagado.
+function enviarResumenSemanal() {
+  var env = resumenSemanal_(true);
+  if (!env) throw new Error('Primero escribe y guarda al menos un correo.');
+  return {enviados: env};
+}
+
+function resumenSemanal_(forzar) {
   var a = leerAjustes_();
-  if (!a.semanal) return 0;
+  if (!a.semanal && !forzar) return 0;
   var hoy = hoyLocal_(), prox = sumarDias_(hoy, 7), tareas = leerTareas_(), env = 0;
   var desde = Utilities.formatDate(sumarDias_(hoy, -7), Session.getScriptTimeZone(), "yyyy-MM-dd'T'00:00");
   personal_().forEach(function (q) {
@@ -1101,11 +1196,16 @@ function panelResumenSemanal() {
     var abiertas = mias.filter(abierta_);
     var venc = abiertas.filter(function (t) { return t.fecha && t.fecha < hoy; });
     var vienen = abiertas.filter(function (t) { return t.fecha && t.fecha >= hoy && t.fecha < prox; }).sort(function (x, y) { return x.fecha - y.fecha; });
-    var hechas = mias.filter(function (t) { return (t.his || []).some(function (h) { return h.f >= desde && /→ Completada|Completó/.test(h.x); }); });
-    var cuerpo = '<p style="color:#6B7280;margin:4px 0 0">' + abiertas.length + ' abiertas · ' + venc.length + ' vencidas · ' + hechas.length + ' completadas la semana pasada</p>' +
+    var hechas = mias.filter(function (t) {
+      return (t.his || []).some(function (h) { return String(h.f || '') >= desde && /→ Completada|Completó/.test(String(h.x || '')); });
+    });
+    var sinFecha = abiertas.filter(function (t) { return !t.fecha; });
+    var cuerpo = '<p style="color:#6B7280;margin:4px 0 0">' + hechas.length + ' completadas en los últimos 7 días · ' + venc.length + ' atrasadas · ' +
+      vienen.length + ' para los próximos 7 días · ' + sinFecha.length + ' sin fecha</p>' +
       bloque_('Completadas', hechas, '#15803D') + bloque_('Atrasadas', venc, '#DC2626') +
-      bloque_('Esta semana', vienen.map(function (t) { return t; }), '#1E4FBF');
-    enviar_(to, 'Tu semana: ' + vienen.length + ' por hacer, ' + venc.length + ' atrasadas', marco_('Resumen semanal, ' + q, cuerpo));
+      bloque_('Pendientes para esta semana', vienen, '#1E4FBF') + bloque_('Abiertas sin fecha', sinFecha, '#6B7280');
+    enviar_(to, 'Tu semana: ' + hechas.length + ' completadas, ' + venc.length + ' atrasadas, ' + vienen.length + ' por hacer',
+      marco_('Resumen semanal, ' + q, cuerpo));
     env++;
   });
   return env;
@@ -1198,7 +1298,8 @@ function onOpen() {
 // ---------- API JSON para apps externas (Flutter) ----------
 // 1) Ejecuta UNA VEZ crearTokenApi() desde el editor y copia el token del registro (Ver > Registros).
 // 2) Implementar > Nueva versión. El enlace /exec recibe POST con JSON:
-//    {"token":"...","accion":"leer" | "agregar" | "actualizar" | "comentar" | "borrarComentario", "datos":{...}}
+//    {"token":"...","accion":"leer" | "agregar" | "actualizar" | "comentar" | "borrarComentario" | "agregarPersona" |
+//     "quitarPersona" | "guardarOpciones" | "leerAjustes" | "guardarAjustes" | "enviarResumenSemanal", "datos":{...}}
 //    "datos" es el mismo objeto que usa el panel (agregarPendiente, actualizarPendiente, etc.).
 var CLAVE_TOKEN_API = 'panel_api_token_v1';
 
@@ -1233,7 +1334,7 @@ function apiLeer_() {
       bloqueo: e.blq ? {m: e.blq.m || '', q: e.blq.q || '', d: e.blq.d || ''} : null
     };
   });
-  return {tareas: tareas, config: PESTANAS, personal: personal_(), hora: ahoraTxt_()};
+  return {tareas: tareas, config: PESTANAS, opcionesExtra: opcionesExtra_(), personal: personal_(), hora: ahoraTxt_()};
 }
 var leerExtrasCache_ = {};
 
@@ -1251,6 +1352,10 @@ function doPost(e) {
       case 'borrarComentario': r = borrarComentario(d); break;
       case 'agregarPersona': r = agregarPersona(d); break;
       case 'quitarPersona': r = quitarPersona(d.nombre); break;
+      case 'guardarOpciones': r = guardarOpciones(d); break;
+      case 'leerAjustes': r = {ajustes: leerAjustes_(), personal: personal_()}; break;
+      case 'guardarAjustes': guardarAjustes(d); r = {ajustes: leerAjustes_(), personal: personal_()}; break;
+      case 'enviarResumenSemanal': r = enviarResumenSemanal(); break;
       default: throw new Error('Acción no válida.');
     }
     return respuestaJson_({ok: true, resultado: r});

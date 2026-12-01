@@ -1,9 +1,10 @@
 import 'package:flutter/foundation.dart';
 
 import '../../core/errors/app_exception.dart';
-import '../../domain/entities/filtro_pendientes.dart';
+import '../../domain/entities/avisos_correo.dart';
 import '../../domain/entities/cambios_pendiente.dart';
 import '../../domain/entities/checklist_item.dart';
+import '../../domain/entities/configuracion.dart';
 import '../../domain/entities/filtro_pendientes.dart';
 import '../../domain/entities/nuevo_pendiente.dart';
 import '../../domain/entities/panel.dart';
@@ -13,6 +14,7 @@ import '../../domain/entities/personal.dart';
 import '../../domain/entities/plantilla.dart';
 import '../../domain/repositories/ajustes_repository.dart';
 import '../../domain/repositories/apariencia_repository.dart';
+import '../../domain/repositories/configuracion_repository.dart';
 import '../../domain/repositories/plantillas_repository.dart';
 import '../../domain/usecases/actualizar_pendiente.dart';
 import '../../domain/usecases/agrupar_pendientes.dart';
@@ -42,7 +44,9 @@ class PanelNotifier extends ChangeNotifier {
     required ActualizarPendiente actualizar,
     required PlantillasRepository plantillas,
     required AparienciaRepository apariencia,
-  })  : _obtenerPanel = obtenerPanel,
+    ConfiguracionRepository? configuracion,
+  })  : _configuracion = configuracion,
+         _obtenerPanel = obtenerPanel,
         _agregarPendiente = agregarPendiente,
         _cambiarEstado = cambiarEstado,
         _reprogramar = reprogramar,
@@ -67,6 +71,7 @@ class PanelNotifier extends ChangeNotifier {
   final ActualizarPendiente _actualizar;
   final PlantillasRepository _plantillasRepo;
   final AparienciaRepository _apariencia;
+  final ConfiguracionRepository? _configuracion;
 
   Panel? _panel;
   bool _cargando = false;
@@ -257,8 +262,10 @@ class PanelNotifier extends ChangeNotifier {
     try {
       await remoto();
     } on AppException catch (e) {
-      _error = e.mensaje;
+      // cargar() borra el error: se vuelve a poner después para que se vea.
       await cargar();
+      _error = e.mensaje;
+      notifyListeners();
     }
   }
 
@@ -280,6 +287,60 @@ class PanelNotifier extends ChangeNotifier {
     ];
     await _optimista(p.tarea, (x) => x.copyWith(checklist: nueva), () => _alternarPaso(p, indice, actor));
   }
+
+  /// Cambia cualquier campo de un pendiente. Devuelve el nombre con el que queda (cambia si se renombró).
+  Future<String> editar(Pendiente p, CambiosPendiente cambios) async {
+    if (cambios.vacio) return p.tarea;
+    final nombre = cambios.tarea?.trim();
+    if (nombre != null && nombre.isEmpty) {
+      _error = 'El nombre de la tarea no puede quedar vacío.';
+      notifyListeners();
+      return p.tarea;
+    }
+    final actor = await _actor();
+    var ok = true;
+    await _optimista(p.tarea, (x) => cambios.aplicarA(x, personal), () async {
+      try {
+        await _actualizar(p.tarea, cambios, actor);
+      } on AppException {
+        ok = false;
+        rethrow;
+      }
+    });
+    return ok && nombre != null ? nombre : p.tarea;
+  }
+
+  // ---- Configuración compartida (opciones y avisos por correo) ----
+
+  ConfiguracionRepository get _config =>
+      _configuracion ?? (throw const AppException('Esta versión no puede cambiar la configuración.'));
+
+  /// Opciones agregadas desde Ajustes (se pueden quitar); las demás son fijas de la hoja.
+  OpcionesHoja get opcionesExtra => _panel?.configuracion.extras ?? OpcionesHoja.vacias;
+
+  /// Devuelve el mensaje de error, o null si se guardó.
+  Future<String?> guardarOpciones(OpcionesHoja extras) async {
+    try {
+      await _config.guardarOpciones(extras);
+      await cargar();
+      return null;
+    } on AppException catch (e) {
+      return _sinAccion(e.mensaje);
+    }
+  }
+
+  Future<AvisosCorreo> leerAvisos() => _config.leerAvisos();
+
+  Future<AvisosCorreo> guardarAvisos(AvisosCorreo avisos) => _config.guardarAvisos(avisos);
+
+  Future<int> enviarResumenSemanal() => _config.enviarResumenSemanal();
+
+  /// "Acción no válida" significa que el Apps Script de la hoja aún es la versión anterior.
+  static String _sinAccion(String mensaje) => mensaje == 'Acción no válida.'
+      ? 'El panel de la hoja aún no tiene esta función: pega la nueva versión de code.gs y vuelve a implementarlo.'
+      : mensaje;
+
+  static String explicarError(Object e) => e is AppException ? _sinAccion(e.mensaje) : 'Algo salió mal.';
 
   /// Cambia los locales (uno o varios) de un pendiente.
   Future<void> cambiarLocales(Pendiente p, List<String> locales) async {

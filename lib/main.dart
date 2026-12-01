@@ -55,6 +55,7 @@ Future<void> main() async {
             actualizar: ActualizarPendiente(repo),
             plantillas: local,
             apariencia: local,
+            configuracion: repo,
           ),
         ),
       ],

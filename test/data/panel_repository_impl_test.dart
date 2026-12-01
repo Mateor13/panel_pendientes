@@ -22,6 +22,30 @@ class _RemotoFalso implements PanelRemoteDataSource {
   Future<List<String>> agregarPersona(Map<String, dynamic> datos) async => ['Mateo', 'Joss', '${datos['nombre']}'];
   @override
   Future<List<String>> quitarPersona(String nombre) async => ['Mateo', 'Joss'];
+
+  Map<String, dynamic>? ultimasOpciones;
+  Map<String, dynamic>? ultimosAjustes;
+
+  @override
+  Future<void> guardarOpciones(Map<String, dynamic> datos) async => ultimasOpciones = datos;
+  @override
+  Future<Map<String, dynamic>> leerAjustes() async => {
+        'ajustes': {
+          'correos': {'Mateo': 'm@x.com'},
+          'semanal': true,
+          'dia': 0,
+          'horaSemanal': 18,
+          'hora': 7,
+        },
+        'personal': ['Mateo', 'Joss'],
+      };
+  @override
+  Future<Map<String, dynamic>> guardarAjustes(Map<String, dynamic> datos) async {
+    ultimosAjustes = datos;
+    return {'ajustes': datos, 'personal': ['Mateo', 'Joss']};
+  }
+  @override
+  Future<Map<String, dynamic>> enviarResumenSemanal() async => {'enviados': 2};
 }
 
 void main() {
@@ -63,5 +87,46 @@ void main() {
     final repo = PanelRepositoryImpl(_RemotoFalso());
     expect((await repo.agregarPersona('Ana')).map((p) => p.nombre), ['Mateo', 'Joss', 'Ana']);
     expect((await repo.quitarPersona('Ana')).map((p) => p.nombre), ['Mateo', 'Joss']);
+  });
+
+  test('actualizar manda nombre, notas, horas, etiquetas y quita fecha y bloqueo', () async {
+    final remoto = _RemotoFalso();
+    await PanelRepositoryImpl(remoto).actualizar(
+      'Pagar luz',
+      const CambiosPendiente(
+        tarea: ' Pagar la luz ',
+        notas: 'Línea 1\nLínea 2',
+        hora: '09:00',
+        horaFin: '10:00',
+        etiquetas: ['casa'],
+        quitarFecha: true,
+        quitarBloqueo: true,
+      ),
+      Persona.mateo,
+    );
+    final c = remoto.ultimoActualizar!['cambios'] as Map;
+    expect(c['tarea'], 'Pagar la luz');
+    expect(c['notas'], 'Línea 1\nLínea 2');
+    expect(c['hora'], '09:00');
+    expect(c['horaFin'], '10:00');
+    expect(c['etiquetas'], ['casa']);
+    expect(c['fecha'], '');
+    expect(c.containsKey('bloqueo'), isTrue);
+    expect(c['bloqueo'], isNull);
+  });
+
+  test('avisos: el domingo del panel (0) es DateTime.sunday y vuelve como 0', () async {
+    final remoto = _RemotoFalso();
+    final repo = PanelRepositoryImpl(remoto);
+    final a = await repo.leerAvisos();
+    expect(a.dia, DateTime.sunday);
+    expect(a.horaSemanal, 18);
+    expect(a.semanal, isTrue);
+    expect(a.correos, {'Mateo': 'm@x.com', 'Joss': ''});
+    await repo.guardarAvisos(a.copyWith(dia: DateTime.friday));
+    expect(remoto.ultimosAjustes!['dia'], 5);
+    await repo.guardarAvisos(a);
+    expect(remoto.ultimosAjustes!['dia'], 0);
+    expect(await repo.enviarResumenSemanal(), 2);
   });
 }
