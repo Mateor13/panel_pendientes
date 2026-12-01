@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:panel_pendientes/core/errors/app_exception.dart';
 import 'package:panel_pendientes/domain/entities/avisos_correo.dart';
 import 'package:panel_pendientes/domain/entities/cambios_pendiente.dart';
 import 'package:panel_pendientes/domain/entities/configuracion.dart';
@@ -54,8 +55,12 @@ class _Falso
         configuracion: Configuracion({'EQUIPO DINAMITA': listas}, listas: listas),
       );
 
+  /// Simula el Apps Script anterior, que no conoce la acción.
+  bool panelViejo = false;
+
   @override
   Future<int> guardarListas(OpcionesHoja nuevas, {List<Renombre> renombres = const []}) async {
+    if (panelViejo) throw const AppException('Acción no válida.');
     listas = nuevas;
     ultimosRenombres = renombres;
     return 0;
@@ -189,5 +194,20 @@ void main() {
       expect(find.descendant(of: _fila(e), matching: find.byTooltip('Quitar')), findsNothing);
     }
     expect(find.descendant(of: _fila('En curso'), matching: find.byTooltip('Quitar')), findsOneWidget);
+  });
+
+  testWidgets('con el Apps Script anterior avisa que hay que actualizarlo (y no cambia nada)', (tester) async {
+    final repo = await _montar(tester);
+    repo.panelViejo = true;
+    await tester.tap(find.descendant(of: _fila('En curso'), matching: find.byTooltip('Cambiar nombre')));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField).last, 'EN CURSO');
+    await tester.tap(find.widgetWithText(FilledButton, 'Guardar'));
+    await tester.pump();
+    await tester.pump();
+    expect(
+        find.descendant(of: find.byType(SnackBar), matching: find.textContaining('pega la nueva versión de code.gs')),
+        findsOneWidget);
+    expect(repo.listas.estados, contains('En curso'));
   });
 }

@@ -57,12 +57,17 @@ class _EditorOpcionesState extends State<EditorOpciones> {
       _guardando = true;
       _mensaje = 'Guardando…';
     });
+    final mensajero = ScaffoldMessenger.maybeOf(context);
     final error = await context.read<PanelNotifier>().guardarListas(nuevas, renombres: renombres);
     if (!mounted) return;
     setState(() {
       _guardando = false;
       _mensaje = error ?? listo;
     });
+    // El mensaje de abajo puede quedar fuera de la pantalla: los errores también se avisan aquí.
+    if (error != null) {
+      mensajero?.showSnackBar(SnackBar(content: Text(error), duration: const Duration(seconds: 8)));
+    }
   }
 
   Future<void> _agregar(TipoOpcion tipo) async {

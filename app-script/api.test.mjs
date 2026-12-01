@@ -9,11 +9,30 @@ const ENCABEZADO = ['Tarea', 'Estado', 'Responsables', 'Dias restantes', 'Priori
 
 const mostrar = (v) => (v instanceof Date ? `${v.getDate()}/${v.getMonth() + 1}/${v.getFullYear()}` : String(v ?? ''));
 
+/** Lista desplegable simulada. Con rechazar = true, la hoja no acepta valores fuera de la lista (como Sheets). */
+function regla(lista, rechazar = true) {
+  return {
+    lista,
+    rechazar,
+    getCriteriaType: () => 'VALUE_IN_LIST',
+    getCriteriaValues: () => [lista, true],
+    copy() {
+      let nueva = lista;
+      return {
+        requireValueInList(l) { nueva = l; return this; },
+        build: () => regla(nueva, rechazar),
+      };
+    },
+  };
+}
+
 /** Hoja simulada: una matriz de celdas. Cuenta las llamadas para ver cuánto trabaja cada acción. */
 function crearHoja(nombre, filas, llamadas) {
   const datos = filas.map((f) => [...f]);
+  const validaciones = {};
   const hoja = {
     datos,
+    validaciones,
     getName: () => nombre,
     getLastRow: () => {
       for (let i = datos.length - 1; i >= 0; i--) if (datos[i].some((c) => c !== '' && c != null)) return i + 1;
@@ -32,6 +51,10 @@ function crearHoja(nombre, filas, llamadas) {
         return datos[r - 1 + i][c - 1 + j];
       };
       const poner = (i, j, v) => {
+        const vr = validaciones[c + j];
+        if (vr && vr.rechazar && v !== '' && v != null && !vr.lista.includes(v)) {
+          throw new Error(`Los datos que ingresaste en la celda ${nombre}!R${r + i}C${c + j} infringen las reglas de validación.`);
+        }
         while (datos.length < r + i) datos.push([]);
         datos[r - 1 + i][c - 1 + j] = v;
       };
@@ -48,6 +71,8 @@ function crearHoja(nombre, filas, llamadas) {
         getFormulas: () => matriz(() => '=X'),
         copyTo: () => {},
         getNumberFormat: () => 'd/M/yyyy',
+        getDataValidation: () => validaciones[c] ?? null,
+        setDataValidation: (v) => { validaciones[c] = v; return rango; },
         setNumberFormat: () => rango,
         setFontWeight: () => rango,
         getA1Notation: () => `R${r}C${c}`,
@@ -74,7 +99,11 @@ function cargar() {
     getSpreadsheetTimeZone: () => 'America/Guayaquil',
   };
   const g = {
-    SpreadsheetApp: { getActiveSpreadsheet: () => libro, flush: () => {} },
+    SpreadsheetApp: {
+      getActiveSpreadsheet: () => libro,
+      flush: () => {},
+      DataValidationCriteria: { VALUE_IN_LIST: 'VALUE_IN_LIST' },
+    },
     PropertiesService: { getScriptProperties: () => ({ getProperty: (k) => props[k] ?? null, setProperty: (k, v) => { props[k] = v; } }) },
     LockService: { getDocumentLock: () => ({ tryLock: () => true, releaseLock: () => {} }) },
     Utilities: {
@@ -223,4 +252,28 @@ test('la app anterior (guardarOpciones con solo las agregadas) no borra las de l
   post('guardarOpciones', { estados: [], prioridades: [], locales: ['EVE6'] });
   l = post('leer', {}).listas;
   assert.ok(!l.estados.includes('En revisión') && l.estados.includes('En curso'));
+});
+
+test('renombrar solo en mayúsculas/minúsculas (AGENDADO → Agendado) aunque la hoja rechace valores fuera de su lista', () => {
+  const { post, hojas } = cargar();
+  hojas.MATEO.datos[1][1] = 'AGENDADO';
+  hojas.MATEO.validaciones[2] = regla(['No iniciada', 'En curso', 'Bloqueada', 'Completada', 'AGENDADO']);
+  hojas.MATEO.validaciones[5] = regla(['Alta', 'Medio', 'Bajo']);
+  const estados = post('leer', {}).listas.estados.map((e) => (e === 'AGENDADO' ? 'Agendado' : e));
+  const r = post('guardarListas', {
+    estados,
+    prioridades: ['Alta', 'Medio', 'Bajo', 'Urgente'],
+    locales: ['IDV'],
+    renombrar: [{ tipo: 'estados', de: 'AGENDADO', a: 'Agendado' }],
+  });
+  assert.equal(r.pendientesCambiados, 1);
+  assert.deepEqual(r.avisos, []);
+  assert.equal(post('leer', {}).tareas[0].estado, 'Agendado');
+  assert.ok(post('leer', {}).listas.estados.includes('Agendado'));
+  assert.ok(!post('leer', {}).listas.estados.includes('AGENDADO'));
+  // Las listas desplegables de la hoja quedan como las de la app (y se puede elegir lo nuevo).
+  assert.deepEqual(hojas.MATEO.validaciones[2].lista, estados);
+  assert.deepEqual(hojas.MATEO.validaciones[5].lista, ['Alta', 'Medio', 'Bajo', 'Urgente']);
+  post('actualizar', { original: 'Pagar luz', actor: 'Mateo', cambios: { prioridad: 'Urgente' } });
+  assert.equal(post('leer', {}).tareas[0].prioridad, 'Urgente');
 });

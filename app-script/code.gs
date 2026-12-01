@@ -146,13 +146,41 @@ function guardarListas(o) {
   var lock = LockService.getDocumentLock();
   if (!lock.tryLock(20000)) throw new Error('La hoja está ocupada, intenta de nuevo en un momento.');
   try {
+    // Primero las listas desplegables: si la hoja rechaza valores que no están en ellas, el nombre nuevo debe estar.
+    var avisos = sincronizarDesplegables_(r);
     var cambiados = renombres.length ? renombrarEnPendientes_(renombres) : 0;
     PropertiesService.getScriptProperties().setProperty(CLAVE_LISTAS, JSON.stringify(r));
     PESTANAS = construirPestanas_();
-    return {config: PESTANAS, listas: r, protegidas: ESTADOS_PROTEGIDOS, pendientesCambiados: cambiados};
+    return {config: PESTANAS, listas: r, protegidas: ESTADOS_PROTEGIDOS, pendientesCambiados: cambiados, avisos: avisos};
   } finally {
     lock.releaseLock();
   }
+}
+
+// Pone las listas nuevas en las listas desplegables de Estado (B) y Prioridad (E) de cada pestaña, si esa
+// columna tiene una lista desplegable ("valor de la lista"). Se conserva el resto de la regla (rechazar o
+// solo advertir, mostrar el desplegable). Local (F) no se toca: admite varios locales en la misma celda.
+// Devuelve avisos de lo que no se pudo cambiar (no detiene el guardado).
+function sincronizarDesplegables_(listas) {
+  var columnas = {estados: 2, prioridades: 5}, byName = hojasPorNombre_(), avisos = [];
+  Object.keys(PESTANAS).forEach(function (nombre) {
+    var sh = byName[nombre];
+    if (!sh || sh.getMaxRows() < 2) return;
+    Object.keys(columnas).forEach(function (tipo) {
+      try {
+        var col = columnas[tipo];
+        var regla = sh.getRange(2, col).getDataValidation();
+        if (!regla || regla.getCriteriaType() !== SpreadsheetApp.DataValidationCriteria.VALUE_IN_LIST) return;
+        var actuales = (regla.getCriteriaValues()[0] || []).map(String);
+        if (actuales.join('\n') === listas[tipo].join('\n')) return;
+        var mostrar = regla.getCriteriaValues()[1] !== false;
+        sh.getRange(2, col, sh.getMaxRows() - 1, 1).setDataValidation(regla.copy().requireValueInList(listas[tipo], mostrar).build());
+      } catch (e) {
+        avisos.push('No pude actualizar la lista desplegable de ' + tipo + ' en ' + nombre + ': ' + e.message);
+      }
+    });
+  });
+  return avisos;
 }
 
 // Cambia el nombre de opciones en las columnas Estado (B), Prioridad (E) y Local (F) de todas las pestañas.
