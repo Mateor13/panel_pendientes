@@ -1,7 +1,7 @@
 name: panel_pendientes
 description: Calendario y tablero de pendientes de Novoeventos (cliente del Panel de Pendientes en Google Apps Script).
 publish_to: "none"
-version: 1.4.2+11
+version: 1.4.3+12
 
 environment:
   sdk: ">=3.3.0 <4.0.0"
@@ -28,3 +28,5 @@ dev_dependencies:
 
 flutter:
   uses-material-design: true
+  assets:
+    - assets/logo_app.png

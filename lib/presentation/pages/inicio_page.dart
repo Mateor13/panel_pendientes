@@ -5,6 +5,7 @@ import '../../domain/entities/persona.dart';
 import '../state/ajustes_notifier.dart';
 import '../state/panel_notifier.dart';
 import '../theme/tema.dart';
+import '../widgets/pantalla_carga.dart';
 import '../widgets/colores.dart';
 import '../widgets/comunes.dart';
 
@@ -38,6 +39,9 @@ class _InicioPageState extends State<InicioPage> {
       for (final p in personas)
         p.nombre: estado.panel?.pendientes.where((x) => x.estaAbierta && x.perteneceA(p.nombre)).length ?? 0,
     };
+
+    // Mientras llega la lista de personal, la misma pantalla de carga que al abrir la app.
+    if (!cargado && estado.cargando) return const PantallaCarga();
 
     return Scaffold(
       body: Container(

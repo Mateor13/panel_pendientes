@@ -10,6 +10,7 @@ import '../state/ajustes_notifier.dart';
 import '../state/panel_notifier.dart';
 import '../theme/tema.dart';
 import '../widgets/aviso_actualizacion.dart';
+import '../widgets/pantalla_carga.dart';
 import '../widgets/comunes.dart';
 import '../widgets/hoja_voz.dart';
 import 'ajustes_page.dart';
@@ -92,6 +93,8 @@ class _HomePageState extends State<HomePage> {
         if (mounted) context.read<AjustesNotifier>().cambiarPersona();
       });
     }
+    // Primera carga (aún no hay nada que mostrar): pantalla de carga completa.
+    if (estado.panel == null && estado.cargando) return const PantallaCarga();
     final amplio = esAmplio(context);
     final seccion = _secciones[_indice];
 
