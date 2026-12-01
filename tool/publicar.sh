@@ -1,8 +1,10 @@
 #!/usr/bin/env bash
-# Publica la app: valida, despliega la web en Vercel y genera la APK firmada.
+# Publica la app: valida, genera las APK firmadas y despliega en Vercel la web y las APK
+# (apk/ultima.json: la app instalada lo consulta al abrirse y ofrece actualizarse).
 #   bash tool/publicar.sh            # todo
-#   bash tool/publicar.sh web        # solo Vercel
-#   bash tool/publicar.sh apk        # solo la APK
+#   bash tool/publicar.sh web        # solo la web (vuelve a subir las últimas APK publicadas)
+#   bash tool/publicar.sh apk        # solo las APK (reutiliza la última web compilada)
+# Antes de publicar una APK nueva, sube el número después del «+» en pubspec.yaml (version: 1.3.0+6).
 # Requisitos (una vez): `vercel login`, vercel/.vercel/project.json (enlace al proyecto, fuera de git)
 # y android/key.properties + android/pendientes-firma.jks para firmar la APK (fuera de git).
 # La web y la APK NO llevan el token: hablan con el intermediario de Vercel (vercel/api/panel.js).
@@ -55,36 +57,72 @@ print('✔ sin secretos en', sys.argv[1])
 EOF
 }
 
-if [ "$QUE" = "todo" ] || [ "$QUE" = "web" ]; then
-  echo "▶ Compilando la web…"
-  flutter build web --release --dart-define=PANEL_PROXY=/api/panel >/dev/null
-  # La app debe llamar a /api/panel (relativo a la página), no a una ruta del disco.
-  if ! grep -q '"/api/panel"' build/web/main.dart.js || grep -q 'Program Files' build/web/main.dart.js; then
-    echo "✖ La dirección del intermediario quedó mal dentro de la web (debe ser /api/panel)."; exit 1
-  fi
-  rm -rf build/vercel && mkdir -p build/vercel/api
-  cp -r build/web/. build/vercel/
-  cp vercel/api/panel.js build/vercel/api/
-  cp vercel/vercel.json vercel/package.json vercel/.vercelignore build/vercel/
-  cp -r vercel/.vercel build/vercel/
-  sin_secretos build/vercel
-  echo "▶ Desplegando en Vercel…"
-  (cd build/vercel && vercel deploy --prod --yes >/dev/null)
-  rm -f build/vercel/.env*
-  echo "✔ Web publicada en $SITIO"
-fi
+VERSION=$(grep -E '^version:' pubspec.yaml | awk '{print $2}' | tr -d '\r')
+NOMBRE="${VERSION%%+*}"
+BUILD="${VERSION##*+}"
+# Últimas APK publicadas y su apk/ultima.json. Se guardan aquí para incluirlas en cada despliegue:
+# un despliegue de Vercel reemplaza todo el sitio, y sin ellas la app ya no encontraría la actualización.
+OTA=build/ota
 
+# ---- APK (una por arquitectura: cada teléfono descarga solo la suya) ----
 if [ "$QUE" = "todo" ] || [ "$QUE" = "apk" ]; then
-  [ -f android/key.properties ] || echo "⚠ Sin android/key.properties: la APK se firmará con la llave de depuración."
-  echo "▶ Generando la APK…"
-  flutter build apk --release --dart-define=PANEL_PROXY="$SITIO/api/panel" >/dev/null
-  APK=build/app/outputs/flutter-apk/app-release.apk
+  if [ ! -f android/key.properties ]; then
+    echo "✖ Falta android/key.properties: una APK firmada con la llave de depuración no puede actualizar la instalada."
+    exit 1
+  fi
+  echo "▶ Generando las APK $VERSION (arm64-v8a y armeabi-v7a)…"
+  flutter build apk --release --split-per-abi --target-platform android-arm,android-arm64 \
+    --dart-define=PANEL_PROXY="$SITIO/api/panel" >/dev/null
+  SALIDA=build/app/outputs/flutter-apk
   # grep -c lee todo (con -q cortaría la tubería y pipefail lo daría por fallo).
-  if [ "$(unzip -p "$APK" lib/arm64-v8a/libapp.so | grep -ac "$SITIO/api/panel")" = "0" ]; then
+  if [ "$(unzip -p "$SALIDA/app-arm64-v8a-release.apk" lib/arm64-v8a/libapp.so | grep -ac "$SITIO/api/panel")" = "0" ]; then
     echo "✖ La APK no apunta a $SITIO/api/panel."; exit 1
   fi
-  sin_secretos "$APK"
-  VERSION=$(grep -E '^version:' pubspec.yaml | awk '{print $2}')
-  cp "$APK" "build/Pendientes-$VERSION.apk"
-  echo "✔ APK: build/Pendientes-$VERSION.apk"
+  rm -rf "$OTA" && mkdir -p "$OTA/apk"
+  for ABI in arm64-v8a armeabi-v7a; do
+    sin_secretos "$SALIDA/app-$ABI-release.apk"
+    cp "$SALIDA/app-$ABI-release.apk" "$OTA/apk/Pendientes-$NOMBRE-$ABI.apk"
+  done
+  python -I - "$OTA/apk" "$NOMBRE" "$BUILD" <<'EOF'
+import json, os, sys
+carpeta, nombre, build = sys.argv[1], sys.argv[2], int(sys.argv[3])
+apks = {}
+for abi in ('arm64-v8a', 'armeabi-v7a'):
+    archivo = f'Pendientes-{nombre}-{abi}.apk'
+    apks[abi] = {'archivo': f'apk/{archivo}', 'tamano': os.path.getsize(os.path.join(carpeta, archivo))}
+with open(os.path.join(carpeta, 'ultima.json'), 'w', encoding='utf-8') as f:
+    json.dump({'version': nombre, 'build': build, 'apks': apks}, f, indent=2)
+EOF
+  # Copia para instalar a mano (casi todos los teléfonos actuales son arm64).
+  cp "$OTA/apk/Pendientes-$NOMBRE-arm64-v8a.apk" "build/Pendientes-$VERSION.apk"
+  echo "✔ APK: build/Pendientes-$VERSION.apk ($(du -h "build/Pendientes-$VERSION.apk" | cut -f1)) y armeabi-v7a en $OTA/apk"
 fi
+
+# ---- Web + APK en Vercel ----
+if [ "$QUE" = "todo" ] || [ "$QUE" = "web" ] || [ ! -f build/web/main.dart.js ]; then
+  echo "▶ Compilando la web…"
+  flutter build web --release --dart-define=PANEL_PROXY=/api/panel >/dev/null
+fi
+# La app debe llamar a /api/panel (relativo a la página), no a una ruta del disco.
+if ! grep -q '"/api/panel"' build/web/main.dart.js || grep -q 'Program Files' build/web/main.dart.js; then
+  echo "✖ La dirección del intermediario quedó mal dentro de la web (debe ser /api/panel)."; exit 1
+fi
+rm -rf build/vercel && mkdir -p build/vercel/api
+cp -r build/web/. build/vercel/
+cp vercel/api/panel.js build/vercel/api/
+cp vercel/vercel.json vercel/package.json vercel/.vercelignore build/vercel/
+cp -r vercel/.vercel build/vercel/
+if [ -f "$OTA/apk/ultima.json" ]; then
+  cp -r "$OTA/apk" build/vercel/
+else
+  echo "⚠ No hay APK publicada en $OTA: la app no verá actualizaciones hasta que ejecutes «bash tool/publicar.sh» (todo)."
+fi
+sin_secretos build/vercel
+MB=$(du -sm build/vercel | cut -f1)
+if [ "$MB" -gt 95 ]; then
+  echo "✖ El despliegue pesa $MB MB y el plan gratuito de Vercel admite unos 100 MB por subida."; exit 1
+fi
+echo "▶ Desplegando en Vercel ($MB MB)…"
+(cd build/vercel && vercel deploy --prod --yes >/dev/null)
+rm -f build/vercel/.env*
+echo "✔ Publicado en $SITIO$([ -f "$OTA/apk/ultima.json" ] && echo " (la app avisará de la versión $(python -I -c "import json,sys;print(json.load(open(sys.argv[1]))['version'])" "$OTA/apk/ultima.json"))")"

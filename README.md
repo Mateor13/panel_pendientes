@@ -42,9 +42,9 @@ Al abrir la app aparece **¿Quién eres?** con el personal registrado en el pane
   en la app, **Ajustes → Cambiar clave**.
 
 ```bash
-bash tool/publicar.sh        # valida, despliega la web y genera build/Pendientes-<versión>.apk
-bash tool/publicar.sh web    # solo la web
-bash tool/publicar.sh apk    # solo la APK
+bash tool/publicar.sh        # valida, genera las APK y despliega la web y las APK en Vercel
+bash tool/publicar.sh web    # solo la web (vuelve a subir las últimas APK publicadas)
+bash tool/publicar.sh apk    # solo las APK (reutiliza la última web compilada)
 ```
 
 El script se detiene si fallan el análisis o las pruebas, o si encuentra el token, la clave o la URL del panel
@@ -52,7 +52,24 @@ dentro de lo que va a publicar.
 
 **Firma de la APK:** `android/key.properties` y `android/pendientes-firma.jks` (fuera de git). Guarda una copia de
 los dos en un lugar seguro: sin ellos, una APK nueva no se instala encima de la anterior (habría que desinstalar).
-Antes de cada versión nueva sube `version:` en `pubspec.yaml` (p. ej. `1.0.1+2`).
+Antes de cada versión nueva sube `version:` en `pubspec.yaml` (p. ej. `1.3.0+6` → `1.3.1+7`): la app compara
+el número después del «+», así que si no cambia nadie verá la actualización. Sin `key.properties` el script no publica APK.
+
+### Actualizaciones de la APK desde Vercel
+
+- El script compila una APK por arquitectura (`--split-per-abi`: arm64-v8a ≈ 21 MB y armeabi-v7a ≈ 19 MB) y las sube a
+  `/apk/` junto con `/apk/ultima.json` (versión, número de compilación y archivo de cada arquitectura).
+- La app (Android) consulta `ultima.json` al abrirse y al volver al frente (como mucho cada 30 min). Si hay una versión
+  más nueva, muestra un aviso arriba; **Actualizar** descarga la APK de su arquitectura y abre el instalador de Android.
+- Android no deja instalar en silencio fuera de la Play Store: el usuario confirma cada instalación, y la primera vez
+  activa «Permitir de esta fuente» para Pendientes (la app abre ese ajuste y sigue sola al volver).
+- Con APK divididas, Flutter suma 1000 × arquitectura al `versionCode` (arm64 = 2000 + build). Por eso, después de
+  publicar APK divididas, **no vuelvas a publicar una APK universal**: tendría un `versionCode` menor y no se instalaría encima.
+- Las últimas APK publicadas se guardan en `build/ota/` (fuera de git) porque cada despliegue reemplaza todo el sitio.
+  En otra computadora, ejecuta primero `bash tool/publicar.sh` (todo) antes de usar `web`.
+- Lo nativo está en `MainActivity.kt` (canal `panel_pendientes/actualizar`) y en el `FileProvider` del manifiesto
+  (`tool/configurar_android.dart` lo agrega). El plan gratuito de Vercel admite unos 100 MB por subida: el script
+  se detiene si el sitio pasa de 95 MB.
 
 ### Protección contra subir información sensible
 

@@ -69,3 +69,8 @@ kotlin {
 flutter {
     source = "../.."
 }
+
+dependencies {
+    // FileProvider: comparte con el instalador de Android la APK descargada (actualizaciones desde Vercel).
+    implementation("androidx.core:core:1.13.1")
+}

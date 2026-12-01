@@ -9,6 +9,7 @@ import '../state/acciones_externas_notifier.dart';
 import '../state/ajustes_notifier.dart';
 import '../state/panel_notifier.dart';
 import '../theme/tema.dart';
+import '../widgets/aviso_actualizacion.dart';
 import '../widgets/comunes.dart';
 import '../widgets/hoja_voz.dart';
 import 'ajustes_page.dart';
@@ -107,6 +108,7 @@ class _HomePageState extends State<HomePage> {
           child: Column(
             children: [
               if (estado.cargando) const LinearProgressIndicator(minHeight: 2),
+              const AvisoActualizacion(),
               if (estado.mostrandoCopia)
                 const _Aviso(
                   icono: Icons.cloud_off_rounded,
