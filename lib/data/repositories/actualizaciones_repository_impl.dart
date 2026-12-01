@@ -30,6 +30,30 @@ class ActualizacionesRepositoryImpl implements ActualizacionesRepository {
   @override
   bool get disponible => !kIsWeb && Platform.isAndroid && _sitio != null;
 
+  /// En la web, el propio sitio (la APK está en /apk/); en la APK, el sitio con el que se compiló.
+  Uri? get _base => kIsWeb ? Uri.base : _sitio;
+
+  Future<Map<String, dynamic>?> _manifiesto() async {
+    final base = _base;
+    if (base == null) return null;
+    final resp = await _http
+        .get(base.resolve('/apk/ultima.json?t=${DateTime.now().millisecondsSinceEpoch}'))
+        .timeout(const Duration(seconds: 15));
+    if (resp.statusCode == 404) return null; // aún no se publicó ninguna
+    if (resp.statusCode != 200) throw AppException('No pude leer la versión publicada (${resp.statusCode}).');
+    final m = jsonDecode(utf8.decode(resp.bodyBytes));
+    return m is Map ? Map<String, dynamic>.from(m) : null;
+  }
+
+  @override
+  Uri? direccionDe(String archivo) => _base?.resolve('/${archivo.replaceFirst(RegExp('^/'), '')}');
+
+  @override
+  Future<ApkPublicada?> apkPublicada() async {
+    final m = await _manifiesto();
+    return m == null ? null : ApkPublicada.de(m);
+  }
+
   Future<Map<String, dynamic>> _info() async =>
       Map<String, dynamic>.from(await _canal.invokeMethod<Map<Object?, Object?>>('info') ?? const {});
 
@@ -43,16 +67,11 @@ class ActualizacionesRepositoryImpl implements ActualizacionesRepository {
   @override
   Future<Actualizacion?> buscar() async {
     if (!disponible) return null;
-    final resp = await _http
-        .get(_sitio!.resolve('apk/ultima.json?t=${DateTime.now().millisecondsSinceEpoch}'))
-        .timeout(const Duration(seconds: 15));
-    if (resp.statusCode == 404) return null; // aún no se publicó ninguna
-    if (resp.statusCode != 200) throw AppException('No pude buscar actualizaciones (${resp.statusCode}).');
-    final manifiesto = jsonDecode(utf8.decode(resp.bodyBytes));
-    if (manifiesto is! Map) return null;
+    final manifiesto = await _manifiesto();
+    if (manifiesto == null) return null;
     final info = await _info();
     return Actualizacion.elegir(
-      Map<String, dynamic>.from(manifiesto),
+      manifiesto,
       versionCode: (info['codigo'] as num?)?.toInt() ?? 0,
       abis: [for (final a in (info['abis'] as List?) ?? const []) '$a'],
     );

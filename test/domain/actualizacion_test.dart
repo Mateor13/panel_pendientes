@@ -23,6 +23,10 @@ class _Repo implements ActualizacionesRepository {
   @override
   Future<String?> versionInstalada() async => '1.3.0 (6)';
   @override
+  Future<ApkPublicada?> apkPublicada() async => null;
+  @override
+  Uri? direccionDe(String archivo) => Uri.parse('https://x.test/$archivo');
+  @override
   Future<Actualizacion?> buscar() async {
     busquedas++;
     if (fallaBuscar) throw Exception('sin internet');
@@ -129,6 +133,21 @@ void main() {
       repo.hay = const Actualizacion(version: '1.4.0', build: 7, archivo: 'apk/y.apk', tamano: 1);
       await n.buscar(forzar: true);
       expect(n.visible, isTrue);
+    });
+  });
+
+  group('ApkPublicada', () {
+    test('lee las dos APK del manifiesto', () {
+      final a = ApkPublicada.de(_manifiesto)!;
+      expect(a.version, '1.3.0');
+      expect(a.principal!.archivo, 'apk/Pendientes-1.3.0-arm64-v8a.apk');
+      expect(a.principal!.tamanoLegible, '20.0 MB');
+      expect(a.antigua!.archivo, endsWith('armeabi-v7a.apk'));
+    });
+
+    test('sin APK no hay nada que descargar', () {
+      expect(ApkPublicada.de({'version': '1', 'apks': {}}), isNull);
+      expect(ApkPublicada.de({'version': '1'}), isNull);
     });
   });
 }

@@ -124,6 +124,11 @@ class ActualizacionNotifier extends ChangeNotifier {
         : 'Hay una versión nueva (${n.version}): usa el aviso de arriba en la pantalla principal.';
   }
 
+  /// La última APK publicada (para descargarla desde la web, en Ajustes).
+  Future<ApkPublicada?> apkPublicada() => _repo.apkPublicada();
+
+  Uri? direccionDe(String archivo) => _repo.direccionDe(archivo);
+
   /// Oculta el aviso hasta que salga otra versión.
   void descartar() {
     _descartada = true;

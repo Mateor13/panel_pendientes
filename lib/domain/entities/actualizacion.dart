@@ -1,3 +1,40 @@
+/// La última APK publicada en Vercel, para descargarla desde la web.
+class ApkPublicada {
+  const ApkPublicada({required this.version, required this.archivos});
+
+  final String version;
+
+  /// Arquitectura -> APK ({archivo, tamano} como en `apk/ultima.json`), p. ej. 'arm64-v8a'.
+  final Map<String, Actualizacion> archivos;
+
+  /// La de casi todos los teléfonos actuales.
+  Actualizacion? get principal => archivos['arm64-v8a'] ?? (archivos.isEmpty ? null : archivos.values.first);
+
+  /// Para teléfonos antiguos de 32 bits.
+  Actualizacion? get antigua => archivos['armeabi-v7a'];
+
+  /// [manifiesto] es `apk/ultima.json`. null si no trae ninguna APK.
+  static ApkPublicada? de(Map<String, dynamic> manifiesto) {
+    final apks = manifiesto['apks'];
+    final build = manifiesto['build'];
+    if (apks is! Map) return null;
+    final version = '${manifiesto['version'] ?? ''}';
+    final archivos = <String, Actualizacion>{};
+    apks.forEach((abi, apk) {
+      if (apk is Map && apk['archivo'] is String && (apk['archivo'] as String).isNotEmpty) {
+        final tamano = apk['tamano'];
+        archivos['$abi'] = Actualizacion(
+          version: version,
+          build: build is num ? build.toInt() : 0,
+          archivo: apk['archivo'] as String,
+          tamano: tamano is num ? tamano.toInt() : 0,
+        );
+      }
+    });
+    return archivos.isEmpty ? null : ApkPublicada(version: version, archivos: archivos);
+  }
+}
+
 /// Una versión nueva de la APK publicada en Vercel.
 class Actualizacion {
   const Actualizacion({required this.version, required this.build, required this.archivo, required this.tamano});

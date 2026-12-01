@@ -8,6 +8,13 @@ abstract class ActualizacionesRepository {
   /// Versión instalada, p. ej. «1.3.1 (7)»; null si no se puede saber (web).
   Future<String?> versionInstalada();
 
+  /// La última APK publicada y la dirección de cada archivo (para el botón de descarga de la web).
+  /// null si no hay ninguna publicada o no se sabe la dirección del sitio.
+  Future<ApkPublicada?> apkPublicada();
+
+  /// Dirección completa de un archivo publicado (p. ej. «apk/Pendientes-1.4.3-arm64-v8a.apk»).
+  Uri? direccionDe(String archivo);
+
   /// La versión nueva para este teléfono, o null si ya está al día.
   Future<Actualizacion?> buscar();
 

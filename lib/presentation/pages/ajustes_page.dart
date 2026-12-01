@@ -1,6 +1,9 @@
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
+import 'package:url_launcher/url_launcher.dart';
 
+import '../../domain/entities/actualizacion.dart';
 import '../../domain/entities/persona.dart';
 import '../state/actualizacion_notifier.dart';
 import '../state/ajustes_notifier.dart';
@@ -232,6 +235,18 @@ class _AjustesPageState extends State<AjustesPage> {
                       children: [EditorAvisos()],
                     ),
                   ),
+                  if (kIsWeb) ...[
+                    const SizedBox(height: 16),
+                    const Aparecer(
+                      retraso: 4,
+                      child: _Tarjeta(
+                        icono: Icons.android_rounded,
+                        titulo: 'App para Android',
+                        subtitulo: 'Instálala en el teléfono: se actualiza sola cuando sale una versión nueva.',
+                        children: [_DescargaApk()],
+                      ),
+                    ),
+                  ],
                   const SizedBox(height: 16),
                   const _Version(),
                 ],
@@ -327,6 +342,65 @@ class _VersionState extends State<_Version> {
           Text(_mensaje,
               textAlign: TextAlign.center, style: TextStyle(color: esquema.onSurfaceVariant, fontSize: 12.5)),
       ],
+    );
+  }
+}
+
+/// Botón para descargar la última APK publicada (solo en la web).
+class _DescargaApk extends StatefulWidget {
+  const _DescargaApk();
+
+  @override
+  State<_DescargaApk> createState() => _DescargaApkState();
+}
+
+class _DescargaApkState extends State<_DescargaApk> {
+  late final Future<ApkPublicada?> _apk = context.read<ActualizacionNotifier>().apkPublicada();
+
+  Future<void> _descargar(Actualizacion apk) async {
+    final url = context.read<ActualizacionNotifier>().direccionDe(apk.archivo);
+    if (url != null) await launchUrl(url, mode: LaunchMode.externalApplication);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final esquema = Theme.of(context).colorScheme;
+    final nota = TextStyle(color: esquema.onSurfaceVariant, fontSize: 12.5);
+    return FutureBuilder<ApkPublicada?>(
+      future: _apk,
+      builder: (context, s) {
+        if (s.connectionState != ConnectionState.done) return const LinearProgressIndicator();
+        final apk = s.data;
+        final principal = apk?.principal;
+        if (s.hasError || apk == null || principal == null) {
+          return Text('No hay una versión para descargar en este momento.', style: nota);
+        }
+        final antigua = apk.antigua;
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            FilledButton.icon(
+              onPressed: () => _descargar(principal),
+              icon: const Icon(Icons.download_rounded),
+              label: Text('Descargar la APK (${[
+                apk.version,
+                principal.tamanoLegible
+              ].where((x) => x.isNotEmpty).join(' · ')})'),
+            ),
+            if (antigua != null && antigua != principal)
+              TextButton(
+                onPressed: () => _descargar(antigua),
+                child: const Text('¿Teléfono antiguo de 32 bits? Descarga esta otra'),
+              ),
+            const SizedBox(height: 8),
+            Text(
+              'Ábrela desde el teléfono. Android pedirá permitir instalar apps de este navegador una vez. '
+              'Si ya la tienes, se instala encima sin perder nada.',
+              style: nota,
+            ),
+          ],
+        );
+      },
     );
   }
 }
