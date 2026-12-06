@@ -126,8 +126,22 @@ un cambio en una pantalla se ve en la otra. El tablero también los usa, salvo e
 
 El script `tool/configurar_android.dart` agrega lo que `url_launcher` necesita en `AndroidManifest.xml`.
 
-No incluido: notificaciones push en el teléfono, foto desde la cámara y widget de pantalla de inicio (necesitan
-configuración nativa de Android/iOS).
+No incluido: foto desde la cámara y widget de pantalla de inicio (necesitan configuración nativa de Android/iOS).
+
+## Recordatorios (Android)
+
+**Ajustes → Recordatorios** activa una notificación en el teléfono antes de cada pendiente abierto con fecha que
+te tenga como responsable: 1 hora, 24 horas o 48 horas antes, o una antelación personalizada (minutos, horas o
+días, hasta 30 días). Si el pendiente no tiene hora, se toma como a las 9:00. El ajuste es de cada dispositivo.
+
+- Los avisos se programan en el propio teléfono (`flutter_local_notifications`): llegan aunque la app esté cerrada,
+  pero se calculan con los datos que la app vio la última vez. Al abrirla o actualizar el panel se rehacen.
+  Se programan como mucho los 60 más próximos.
+- Al activarlos, Android pide permiso para notificaciones. Si se niega, se habilita en *Ajustes de Android → Apps →
+  Pendientes → Notificaciones*.
+- En la web no hay recordatorios (el navegador no avisa con la pestaña cerrada).
+- Los permisos (`POST_NOTIFICATIONS`, `USE_EXACT_ALARM`, `RECEIVE_BOOT_COMPLETED`) y los receptores del plugin los
+  agrega `tool/configurar_android.dart`; el plugin necesita *desugaring* en `android/app/build.gradle.kts`.
 
 ## Ajustes compartidos
 

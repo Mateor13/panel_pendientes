@@ -12,6 +12,7 @@ import '../theme/tema.dart';
 import '../widgets/comunes.dart';
 import '../widgets/editor_avisos.dart';
 import '../widgets/editor_opciones.dart';
+import '../widgets/editor_recordatorios.dart';
 
 /// Ajustes: quién está usando la app, el personal, las opciones de los pendientes y el resumen semanal.
 /// La URL y el token no se escriben aquí: vienen del archivo .env al compilar.
@@ -233,6 +234,16 @@ class _AjustesPageState extends State<AjustesPage> {
                       titulo: 'Resumen semanal por correo',
                       subtitulo: 'Un correo el día que elijas con lo completado, lo atrasado y lo que viene.',
                       children: [EditorAvisos()],
+                    ),
+                  ),
+                  const SizedBox(height: 16),
+                  const Aparecer(
+                    retraso: 4,
+                    child: _Tarjeta(
+                      icono: Icons.notifications_active_outlined,
+                      titulo: 'Recordatorios',
+                      subtitulo: 'Una notificación en este teléfono antes de cada pendiente tuyo con fecha.',
+                      children: [EditorRecordatorios()],
                     ),
                   ),
                   if (kIsWeb) ...[

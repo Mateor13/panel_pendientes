@@ -5,9 +5,9 @@ import '../../domain/entities/persona.dart';
 import '../state/ajustes_notifier.dart';
 import '../state/panel_notifier.dart';
 import '../theme/tema.dart';
-import '../widgets/pantalla_carga.dart';
 import '../widgets/colores.dart';
 import '../widgets/comunes.dart';
+import '../widgets/esqueleto.dart';
 
 /// Pantalla de inicio: se elige quién está entrando entre el personal registrado en el panel.
 /// No hay contraseña; solo sirve para que los cambios y comentarios queden a nombre de quien los hace.
@@ -39,9 +39,6 @@ class _InicioPageState extends State<InicioPage> {
       for (final p in personas)
         p.nombre: estado.panel?.pendientes.where((x) => x.estaAbierta && x.perteneceA(p.nombre)).length ?? 0,
     };
-
-    // Mientras llega la lista de personal, la misma pantalla de carga que al abrir la app.
-    if (!cargado && estado.cargando) return const PantallaCarga();
 
     return Scaffold(
       body: Container(
@@ -94,7 +91,7 @@ class _InicioPageState extends State<InicioPage> {
                     ),
                     const SizedBox(height: 28),
                     if (!cargado && estado.cargando)
-                      const Padding(padding: EdgeInsets.all(24), child: CircularProgressIndicator())
+                      const EsqueletoPersonas()
                     else if (!cargado)
                       _Error(
                         mensaje: estado.error ?? 'No se pudo cargar el panel.',

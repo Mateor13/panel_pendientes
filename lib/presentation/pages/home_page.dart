@@ -8,10 +8,11 @@ import '../navegacion.dart';
 import '../state/acciones_externas_notifier.dart';
 import '../state/ajustes_notifier.dart';
 import '../state/panel_notifier.dart';
+import '../state/recordatorios_notifier.dart';
 import '../theme/tema.dart';
 import '../widgets/aviso_actualizacion.dart';
-import '../widgets/pantalla_carga.dart';
 import '../widgets/comunes.dart';
+import '../widgets/esqueleto.dart';
 import '../widgets/hoja_voz.dart';
 import 'ajustes_page.dart';
 import 'calendario_page.dart';
@@ -93,8 +94,13 @@ class _HomePageState extends State<HomePage> {
         if (mounted) context.read<AjustesNotifier>().cambiarPersona();
       });
     }
-    // Primera carga (aún no hay nada que mostrar): pantalla de carga completa.
-    if (estado.panel == null && estado.cargando) return const PantallaCarga();
+    // Los recordatorios del teléfono siguen a los pendientes de quien usa la app.
+    final pendientes = estado.panel?.pendientes;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) context.read<RecordatoriosNotifier>().sincronizar(pendientes, yo?.nombre);
+    });
+    // Primera carga (aún no hay nada que mostrar): la página con su forma, sin datos.
+    final primeraCarga = estado.panel == null && estado.cargando;
     final amplio = esAmplio(context);
     final seccion = _secciones[_indice];
 
@@ -110,7 +116,7 @@ class _HomePageState extends State<HomePage> {
           duration: Medidas.duracion,
           child: Column(
             children: [
-              if (estado.cargando) const LinearProgressIndicator(minHeight: 2),
+              if (estado.cargando && !primeraCarga) const LinearProgressIndicator(minHeight: 2),
               const AvisoActualizacion(),
               if (estado.mostrandoCopia)
                 const _Aviso(
@@ -128,7 +134,9 @@ class _HomePageState extends State<HomePage> {
           ),
         ),
         Expanded(
-          child: estado.panel == null && !estado.cargando
+          child: primeraCarga
+              ? const EsqueletoHoy()
+              : estado.panel == null
               ? Vacio(
                   icono: Icons.cloud_sync_outlined,
                   titulo: 'Sin datos todavía',

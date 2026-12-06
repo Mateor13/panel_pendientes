@@ -6,7 +6,6 @@ import 'presentation/pages/home_page.dart';
 import 'presentation/pages/inicio_page.dart';
 import 'presentation/state/ajustes_notifier.dart';
 import 'presentation/theme/tema.dart';
-import 'presentation/widgets/pantalla_carga.dart';
 
 class PanelApp extends StatelessWidget {
   const PanelApp({super.key});
@@ -30,7 +29,7 @@ class PanelApp extends StatelessWidget {
       home: AnimatedSwitcher(
         duration: const Duration(milliseconds: 350),
         child: !ajustes.listo
-            ? const PantallaCarga(texto: 'Abriendo…')
+            ? const Scaffold() // un instante: se lee del dispositivo quién usa la app
             : !ajustes.configurado
                 ? const SinConfiguracionPage()
                 : ajustes.necesitaClave

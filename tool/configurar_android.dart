@@ -27,13 +27,33 @@ const _consultaVoz = '''        <intent>
         </intent>
 ''';
 
-/// Internet para hablar con el panel (Flutter solo lo pone en debug), micrófono para agendar por voz e
-/// instalar paquetes para abrir el instalador con la versión nueva de la app.
+/// Internet para hablar con el panel (Flutter solo lo pone en debug), micrófono para agendar por voz,
+/// instalar paquetes para abrir el instalador con la versión nueva de la app, y para los recordatorios:
+/// notificaciones, alarmas exactas y volver a programarlas al reiniciar el teléfono.
 const _permisos = [
   'android.permission.INTERNET',
   'android.permission.RECORD_AUDIO',
   'android.permission.REQUEST_INSTALL_PACKAGES',
+  'android.permission.POST_NOTIFICATIONS',
+  'android.permission.RECEIVE_BOOT_COMPLETED',
+  'android.permission.USE_EXACT_ALARM',
 ];
+
+/// Alarmas exactas en Android 12 (desde el 13 basta USE_EXACT_ALARM).
+const _permisoAlarmaExacta =
+    '<uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" android:maxSdkVersion="32"/>';
+
+/// Receptores de flutter_local_notifications: muestran el aviso a su hora y lo reprograman tras reiniciar.
+const _receptoresRecordatorios = '''        <receiver android:exported="false" android:name="com.dexterous.flutterlocalnotifications.ScheduledNotificationReceiver" />
+        <receiver android:exported="false" android:name="com.dexterous.flutterlocalnotifications.ScheduledNotificationBootReceiver">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED"/>
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED"/>
+                <action android:name="android.intent.action.QUICKBOOT_POWERON" />
+                <action android:name="com.htc.intent.action.QUICKBOOT_POWERON"/>
+            </intent-filter>
+        </receiver>
+''';
 
 /// Comparte con el instalador de Android la APK que la app descarga en su caché (actualizaciones).
 const _proveedorActualizaciones = '''        <provider
@@ -61,7 +81,7 @@ String? leerApplicationId(String gradle) {
 
 /// Agrega al manifiesto el enlace `panelpendientes://`, la referencia a los atajos, las consultas de
 /// `url_launcher` y del reconocimiento de voz, los permisos, el proveedor de archivos para instalar
-/// actualizaciones y el nombre visible "Pendientes". No repite lo que ya está.
+/// actualizaciones, los receptores de los recordatorios y el nombre visible "Pendientes". No repite lo que ya está.
 String parcharManifiesto(String xml) {
   var salida = xml;
   if (!salida.contains('android:scheme="$_esquema"')) {
@@ -90,6 +110,15 @@ String parcharManifiesto(String xml) {
       final i = salida.indexOf('<application');
       salida = '${salida.substring(0, i)}<uses-permission android:name="$permiso"/>\n    ${salida.substring(i)}';
     }
+  }
+  if (!salida.contains('SCHEDULE_EXACT_ALARM')) {
+    final i = salida.indexOf('<application');
+    salida = '${salida.substring(0, i)}$_permisoAlarmaExacta\n    ${salida.substring(i)}';
+  }
+  if (!salida.contains('ScheduledNotificationReceiver')) {
+    final i = salida.indexOf('</application>');
+    if (i < 0) throw const FormatException('No encontré </application> en AndroidManifest.xml.');
+    salida = '${salida.substring(0, i)}$_receptoresRecordatorios    ${salida.substring(i)}';
   }
   if (!salida.contains('.actualizaciones"')) {
     final i = salida.indexOf('</application>');

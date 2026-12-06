@@ -76,6 +76,16 @@ void main() {
       expect(rutasActualizacionXml, contains('path="actualizaciones/"'));
     });
 
+    test('recordatorios: permisos de notificaciones y alarmas, y los receptores del plugin (una sola vez)', () {
+      expect(parchado, contains('android:name="android.permission.POST_NOTIFICATIONS"'));
+      expect(parchado, contains('android:name="android.permission.RECEIVE_BOOT_COMPLETED"'));
+      expect(parchado, contains('android:name="android.permission.USE_EXACT_ALARM"'));
+      expect(parchado, contains('SCHEDULE_EXACT_ALARM" android:maxSdkVersion="32"'));
+      expect('ScheduledNotificationReceiver"'.allMatches(parchado).length, 1);
+      expect('ScheduledNotificationBootReceiver"'.allMatches(parchado).length, 1);
+      expect(parchado.indexOf('ScheduledNotificationReceiver'), lessThan(parchado.indexOf('</application>')));
+    });
+
     test('sin <queries> lo crea', () {
       final sin = _manifiestoDeFlutter.replaceAll(RegExp(r'<queries>[\s\S]*</queries>\n'), '');
       final p = parcharManifiesto(sin);
