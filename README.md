@@ -164,10 +164,22 @@ calendario) escucha una frase y la interpreta, por ejemplo:
 - «Recuérdame pagar las flores el viernes a las 10, es urgente»
 - «Reunión con proveedores el 3 de diciembre a las 9 y media de la mañana»
 
-Entiende hoy, mañana, pasado mañana, días de la semana, «el 15», «3 de diciembre», «25/12», «en 3 días»,
-horas («a las 5 y media», «17:30», «al mediodía»), «para» + personas del personal y «urgente».
+Lo que entiende ([interpretar_dictado.dart](lib/domain/usecases/interpretar_dictado.dart)):
+
+- **Fecha:** hoy, esta tarde, mañana, pasado mañana, días de la semana («el lunes 7», «el martes de la próxima
+  semana»), «el 15», «el primero de diciembre», «25/12», «en 3 días», «la otra semana», «el fin de semana»,
+  «a fin de mes», «el 5 del mes que viene».
+- **Hora:** «a las 5 y media», «a las 3 y 20», «5:00 p. m.», «8 de la noche», «12 de la noche» (medianoche),
+  «de 3 a 5 de la tarde» (se toma el inicio), «al mediodía», «a primera hora», «en media hora», «en 2 horas».
+- **Personas:** «para», «con», «asignado a», «a cargo de» + alguien del personal, también «para mí». Los nombres
+  se reconocen aunque el dictado los escriba distinto («Jos», «Yos» → Joss).
+- **Local:** «en Aqua», «en el local IDV» (también «en agua» o «i d v», como suele escribirlo el dictado).
+- **Prioridad:** «urgente», «cuanto antes» → alta; «prioridad media»; «no es urgente», «sin prisa» → baja.
+- Quita órdenes y muletillas («oye, recuérdame que tengo que…», «por favor»).
+
 Después abre el formulario ya relleno para revisarlo. Sin fecha, una hora se entiende para hoy (o mañana si ya pasó);
-de 1 a 7 sin «de la mañana» se entiende por la tarde.
+de 1 a 7 sin «de la mañana» se entiende por la tarde. El reconocimiento usa el español del teléfono (p. ej. de
+Ecuador) y, si falla, dice por qué (no se escuchó, sin conexión, sin permiso del micrófono).
 
 - **Web:** funciona en Chrome y Edge (Firefox no tiene reconocimiento de voz: se puede escribir la frase).
 - **Android:** `dart run tool/configurar_android.dart` agrega el permiso de micrófono (y el de internet).

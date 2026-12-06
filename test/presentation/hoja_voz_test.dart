@@ -34,10 +34,11 @@ import 'package:provider/provider.dart';
 
 /// Micrófono falso: "dicta" una frase en cuanto empieza a escuchar.
 class _VozFalsa implements ReconocimientoVoz {
-  _VozFalsa(this.frase, {this.disponible = true});
+  _VozFalsa(this.frase, {this.disponible = true, this.error});
 
   final String frase;
   final bool disponible;
+  final String? error;
 
   @override
   Future<bool> preparar() async => disponible;
@@ -47,8 +48,10 @@ class _VozFalsa implements ReconocimientoVoz {
     required void Function(String texto, bool definitivo) alTexto,
     void Function(double nivel)? alNivel,
     void Function()? alTerminar,
+    void Function(String mensaje)? alError,
   }) async {
-    alTexto(frase, true);
+    if (error != null) alError?.call(error!);
+    if (frase.isNotEmpty) alTexto(frase, true);
     alTerminar?.call();
   }
 
@@ -180,5 +183,11 @@ void main() {
     await tester.enterText(find.byType(TextField), 'comprar globos el viernes');
     await tester.pump();
     expect(find.text('Comprar globos'), findsOneWidget);
+  });
+
+  testWidgets('si no se escuchó nada, dice por qué', (tester) async {
+    await _montar(tester, _VozFalsa('', error: 'No te escuché bien. Toca el micrófono y vuelve a intentarlo.'));
+    expect(find.text('No te escuché bien. Toca el micrófono y vuelve a intentarlo.'), findsOneWidget);
+    expect(find.text('Continuar'), findsOneWidget);
   });
 }

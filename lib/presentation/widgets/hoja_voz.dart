@@ -40,6 +40,7 @@ class _HojaVozState extends State<_HojaVoz> {
   bool _escuchando = false;
   bool _disponible = true;
   double _nivel = 0;
+  String? _error;
 
   @override
   void initState() {
@@ -71,6 +72,7 @@ class _HojaVozState extends State<_HojaVoz> {
     setState(() {
       _escuchando = true;
       _disponible = true;
+      _error = null;
     });
     await _voz.escuchar(
       alTexto: (t, _) {
@@ -89,12 +91,38 @@ class _HojaVozState extends State<_HojaVoz> {
           });
         }
       },
+      // Si ya se entendió algo, no hace falta decir que hubo silencio al final.
+      alError: (m) {
+        if (mounted && _texto.text.trim().isEmpty) setState(() => _error = m);
+      },
     );
   }
 
   ResultadoDictado _entendido() {
-    final personal = context.read<PanelNotifier>().personal;
-    return interpretarDictado(_texto.text, DateTime.now(), personas: personal.nombres);
+    final panel = context.read<PanelNotifier>();
+    return interpretarDictado(
+      _texto.text,
+      DateTime.now(),
+      personas: panel.personal.nombres,
+      yo: context.read<AjustesNotifier>().yo?.nombre,
+      locales: panel.listas.locales,
+    );
+  }
+
+  /// La opción de prioridad del panel que corresponde a lo dicho («Alta», «Medio», «Bajo»…).
+  static String _prioridadDe(PrioridadDictado p, List<String> opciones) {
+    final inicio = switch (p) {
+      PrioridadDictado.alta => ['alt', 'urg'],
+      PrioridadDictado.media => ['med', 'nor'],
+      PrioridadDictado.baja => ['baj'],
+      PrioridadDictado.ninguna => <String>[],
+    };
+    for (final i in inicio) {
+      for (final o in opciones) {
+        if (o.toLowerCase().startsWith(i)) return o;
+      }
+    }
+    return '';
   }
 
   void _continuar() {
@@ -102,12 +130,12 @@ class _HojaVozState extends State<_HojaVoz> {
     if (r.tarea.isEmpty) return;
     final notifier = context.read<PanelNotifier>();
     final yo = context.read<AjustesNotifier>().yo ?? notifier.personal.personas.first;
-    final prioridades = notifier.panel?.configuracion.opciones.prioridades ?? const <String>[];
     Navigator.of(context).pop(NuevoPendiente(
       tarea: r.tarea,
       estado: '',
-      prioridad: r.urgente ? prioridades.firstWhere((p) => p.toLowerCase() == 'alta', orElse: () => '') : '',
+      prioridad: _prioridadDe(r.prioridad, notifier.listas.prioridades),
       responsables: r.personas.isEmpty ? [yo] : [for (final n in r.personas) Persona(n)],
+      locales: r.locales,
       fecha: r.fecha ?? widget.dia,
       hora: r.hora,
     ));
@@ -130,10 +158,11 @@ class _HojaVozState extends State<_HojaVoz> {
           const SizedBox(height: 4),
           Text(
             !_disponible
-                ? 'El reconocimiento de voz no está disponible aquí. Escribe la frase.'
-                : (_escuchando ? 'Te escucho…' : 'Toca el micrófono para hablar'),
+                ? 'El reconocimiento de voz no está disponible aquí (o falta el permiso del micrófono). '
+                    'Escribe la frase.'
+                : _error ?? (_escuchando ? 'Te escucho…' : 'Toca el micrófono para hablar'),
             textAlign: TextAlign.center,
-            style: TextStyle(color: _disponible ? esquema.onSurfaceVariant : esquema.error),
+            style: TextStyle(color: _disponible && _error == null ? esquema.onSurfaceVariant : esquema.error),
           ),
           const SizedBox(height: 18),
           Center(child: _Microfono(escuchando: _escuchando, nivel: _nivel, alTocar: _escuchar, activo: _disponible)),
@@ -155,8 +184,9 @@ class _HojaVozState extends State<_HojaVoz> {
             duration: Medidas.duracion,
             child: r.tarea.isEmpty
                 ? Text(
-                    'Puedes decir el día («mañana», «el viernes», «el 3 de diciembre»), la hora '
-                    '(«a las 10 y media»), para quién («para Joss») y si es urgente.',
+                    'Puedes decir el día («mañana», «el viernes», «el 3 de diciembre», «en una hora»), la hora '
+                    '(«a las 10 y media», «de 3 a 5 de la tarde»), para quién («para Joss», «para mí»), '
+                    'el local («en el local Aqua») y si es urgente o sin prisa.',
                     style: Theme.of(context).textTheme.bodySmall?.copyWith(color: esquema.onSurfaceVariant),
                   )
                 : Container(
@@ -187,13 +217,23 @@ class _HojaVozState extends State<_HojaVoz> {
                             if (r.hora.isNotEmpty)
                               Pildora(
                                   texto: r.hora, icono: Icons.schedule_rounded, color: esquema.primary, grande: true),
-                            if (r.urgente)
+                            if (r.prioridad != PrioridadDictado.ninguna)
                               Pildora(
-                                texto: 'Urgente',
+                                texto: switch (r.prioridad) {
+                                  PrioridadDictado.alta => 'Urgente',
+                                  PrioridadDictado.media => 'Prioridad media',
+                                  _ => 'Sin prisa',
+                                },
                                 icono: Icons.flag_rounded,
-                                color: colorDePrioridad('alta'),
+                                color: colorDePrioridad(switch (r.prioridad) {
+                                  PrioridadDictado.alta => 'alta',
+                                  PrioridadDictado.media => 'medio',
+                                  _ => 'bajo',
+                                }),
                                 grande: true,
                               ),
+                            for (final l in r.locales)
+                              Pildora(texto: l, icono: Icons.place_outlined, color: esquema.tertiary, grande: true),
                             for (final n in r.personas)
                               Row(
                                 mainAxisSize: MainAxisSize.min,

@@ -4,11 +4,13 @@ abstract class ReconocimientoVoz {
   Future<bool> preparar();
 
   /// Empieza a escuchar. [alTexto] recibe lo entendido hasta ahora (y si ya es definitivo);
-  /// [alNivel] el volumen para animar el micrófono; [alTerminar] avisa cuando deja de escuchar.
+  /// [alNivel] el volumen para animar el micrófono; [alTerminar] avisa cuando deja de escuchar;
+  /// [alError] explica qué falló («no te escuché», «sin conexión»…).
   Future<void> escuchar({
     required void Function(String texto, bool definitivo) alTexto,
     void Function(double nivel)? alNivel,
     void Function()? alTerminar,
+    void Function(String mensaje)? alError,
   });
 
   Future<void> detener();
