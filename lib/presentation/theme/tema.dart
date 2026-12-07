@@ -157,6 +157,11 @@ ThemeData _tema(Brightness brillo) {
     ),
     snackBarTheme: SnackBarThemeData(
       behavior: SnackBarBehavior.floating,
+      // Colores fijos: en web/oscuro el aviso salía blanco y el texto no se leía.
+      backgroundColor: oscuro ? const Color(0xFF2A2B33) : const Color(0xFF1F2026),
+      contentTextStyle: texto.bodyMedium?.copyWith(color: Colors.white),
+      actionTextColor: const Color(0xFFA5B4FC),
+      closeIconColor: Colors.white70,
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(Medidas.radioChico + 2)),
     ),
     listTileTheme: const ListTileThemeData(contentPadding: EdgeInsets.symmetric(horizontal: 16)),

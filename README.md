@@ -153,7 +153,7 @@ días, hasta 30 días). Si el pendiente no tiene hora, se toma como a las 9:00. 
 
 Arrastra un pendiente a otro día para cambiar su fecha (se conserva la hora). En escritorio se arrastran los
 eventos del mes o los de la agenda; en el teléfono, mantén pulsado un pendiente de la agenda y suéltalo en el día.
-El aviso que aparece permite **Deshacer**.
+El aviso que aparece permite **Deshacer** o **Aceptar** (lo cierra).
 
 ## Agendar por voz
 

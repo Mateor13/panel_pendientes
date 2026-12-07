@@ -774,13 +774,28 @@ Future<void> _moverADia(BuildContext context, Pendiente p, DateTime diaCalendari
   final anterior = p.fecha;
   await notifier.reprogramar(p, dia);
   mensajero.hideCurrentSnackBar();
+  const colorAccion = Color(0xFFA5B4FC);
   mensajero.showSnackBar(SnackBar(
-    content: Text('«${p.tarea}» → ${fechaAmigable(dia)}', maxLines: 2, overflow: TextOverflow.ellipsis),
-    action: anterior == null
-        ? null
-        : SnackBarAction(
-            label: 'Deshacer',
-            onPressed: () => notifier.reprogramar(notifier.actual(p.tarea) ?? p, anterior),
+    content: Row(
+      children: [
+        Expanded(
+          child: Text('«${p.tarea}» → ${fechaAmigable(dia)}', maxLines: 2, overflow: TextOverflow.ellipsis),
+        ),
+        if (anterior != null)
+          TextButton(
+            style: TextButton.styleFrom(foregroundColor: colorAccion),
+            onPressed: () {
+              mensajero.hideCurrentSnackBar();
+              notifier.reprogramar(notifier.actual(p.tarea) ?? p, anterior);
+            },
+            child: const Text('Deshacer'),
           ),
+        TextButton(
+          style: TextButton.styleFrom(foregroundColor: colorAccion),
+          onPressed: mensajero.hideCurrentSnackBar,
+          child: const Text('Aceptar'),
+        ),
+      ],
+    ),
   ));
 }

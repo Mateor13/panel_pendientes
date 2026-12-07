@@ -178,6 +178,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(repo.cambios['Llamar al DJ'], destino);
     expect(find.text('Deshacer'), findsOneWidget);
+    expect(find.text('Aceptar'), findsOneWidget);
   });
 
   testWidgets('en el teléfono se mantiene pulsado en la agenda y se suelta en otro día', (tester) async {
