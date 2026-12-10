@@ -19,7 +19,7 @@ cd "$(dirname "$0")/.."
 # "C:/Program Files/Git/api/panel" dentro de la app. Esto lo desactiva.
 export MSYS_NO_PATHCONV=1 MSYS2_ARG_CONV_EXCL='*'
 
-SITIO="${SITIO:-https://panel-pendientes.mateo-torres-449.workers.dev}"
+SITIO="${SITIO:-https://panel-pendientes.pages.dev}"
 QUE="${1:-todo}"
 
 echo "▶ Validando (análisis, pruebas de la app y del intermediario)…"
@@ -134,7 +134,13 @@ cp -r build/web/. build/cloudflare/
 cp cloudflare/_headers build/cloudflare/
 sin_secretos build/cloudflare
 echo "▶ Desplegando en Cloudflare…"
+# Worker en workers.dev: lo usan las APK 1.5.3 (búsqueda de actualizaciones e intermediario).
 (cd cloudflare && npx -y wrangler@4 deploy >/dev/null)
+# Pages (sitio principal): el mismo worker.js como _worker.js (carpeta: sus archivos no se sirven).
+rm -rf build/pages && cp -r build/cloudflare build/pages && mkdir -p build/pages/_worker.js
+sed "s#'../vercel/nucleo.mjs'#'./nucleo.mjs'#" cloudflare/worker.js > build/pages/_worker.js/index.js
+cp vercel/nucleo.mjs build/pages/_worker.js/
+(cd build/pages && npx -y wrangler@4 pages deploy . --project-name panel-pendientes --branch main   --commit-dirty=true >/dev/null)
 echo "▶ Desplegando en Vercel ($MB MB)…"
 (cd build/vercel && vercel deploy --prod --yes >/dev/null)
 rm -f build/vercel/.env*
