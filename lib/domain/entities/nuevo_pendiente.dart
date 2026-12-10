@@ -14,7 +14,9 @@ class NuevoPendiente {
     this.hora = '',
     this.notas = '',
     this.pasos = const [],
+    this.pasosHechos = const {},
     this.etiquetas = const [],
+    this.avisos = const [],
   });
 
   final String tarea;
@@ -26,9 +28,15 @@ class NuevoPendiente {
   final String hora;
   final String notas;
 
-  /// Textos de la checklist (los pasos nuevos siempre empiezan sin hacer).
+  /// Textos de la checklist.
   final List<String> pasos;
+
+  /// Posiciones (en [pasos]) de los pasos que ya se crean marcados como hechos.
+  final Set<int> pasosHechos;
   final List<String> etiquetas;
+
+  /// Recordatorios propios (cuánto antes avisa).
+  final List<Duration> avisos;
 
   /// Copia de un pendiente existente: mismo contenido, pasos sin hacer y un estado inicial.
   factory NuevoPendiente.copiaDe(Pendiente p, {required List<Persona> responsables, required String estadoInicial}) =>
@@ -43,6 +51,7 @@ class NuevoPendiente {
         notas: p.notas,
         pasos: p.checklist.map((c) => c.texto).toList(),
         etiquetas: p.etiquetas,
+        avisos: p.avisos,
       );
 
   /// Punto de partida de un formulario nuevo a partir de una plantilla.

@@ -6,6 +6,7 @@ import '../../domain/entities/bloqueo.dart';
 import '../../domain/entities/cambios_pendiente.dart';
 import '../../domain/entities/nuevo_pendiente.dart';
 import '../../domain/entities/pendiente.dart';
+import '../../domain/entities/recordatorio.dart';
 import '../../domain/entities/persona.dart';
 import '../../domain/entities/personal.dart';
 import '../navegacion.dart';
@@ -14,6 +15,7 @@ import '../theme/tema.dart';
 import '../widgets/colores.dart';
 import '../widgets/comunes.dart';
 import '../widgets/editor_checklist.dart';
+import '../widgets/editor_recordatorios.dart';
 import '../widgets/texto_enlazado.dart';
 
 /// Detalle de un pendiente como una página de Notion: portada, título grande, tabla de propiedades,
@@ -450,6 +452,29 @@ class _Propiedades extends StatelessWidget {
           ),
         ),
         _Propiedad(
+          icono: Icons.notifications_none_rounded,
+          nombre: 'Recordatorio',
+          alTocar: () => _editarAvisos(context, p, alEditar),
+          valor: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              if (p.avisos.isEmpty)
+                vacio
+              else
+                Flexible(
+                  child: Text(
+                    p.avisos.map(antelacionCorta).join(' · '),
+                    style: const TextStyle(fontWeight: FontWeight.w500),
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                ),
+              lapiz(),
+              if (p.avisos.isNotEmpty)
+                quitar('los recordatorios', () => alEditar(const CambiosPendiente(avisos: []))),
+            ],
+          ),
+        ),
+        _Propiedad(
           icono: Icons.flag_outlined,
           nombre: 'Prioridad',
           valor: PopupMenuButton<String>(
@@ -640,6 +665,55 @@ TimeOfDay? _deTexto(String s) {
 }
 
 /// Pide la hora de inicio y, opcionalmente, la de fin.
+/// Recordatorios del pendiente: se eligen en una hoja y se guardan al pulsar «Guardar».
+Future<void> _editarAvisos(BuildContext context, Pendiente p, ValueChanged<CambiosPendiente> alEditar) async {
+  var avisos = [...p.avisos];
+  final ok = await showModalBottomSheet<bool>(
+    context: context,
+    isScrollControlled: true,
+    constraints: const BoxConstraints(maxWidth: 560),
+    builder: (contexto) => StatefulBuilder(
+      builder: (contexto, setState) => SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(20, 0, 20, 16),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text('Recordatorio', style: Theme.of(contexto).textTheme.titleLarge),
+              const SizedBox(height: 4),
+              Text('Elige uno o varios: cuánto antes de la fecha y hora te avisa el teléfono.',
+                  style: TextStyle(color: Theme.of(contexto).colorScheme.onSurfaceVariant)),
+              const SizedBox(height: 16),
+              SelectorAvisos(
+                avisos: avisos,
+                conFecha: p.fecha != null,
+                alCambiar: (v) => setState(() => avisos = v),
+              ),
+              const SizedBox(height: 20),
+              Row(
+                children: [
+                  Expanded(
+                    child: OutlinedButton(
+                        onPressed: () => Navigator.of(contexto).pop(), child: const Text('Cancelar')),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: FilledButton(
+                        onPressed: () => Navigator.of(contexto).pop(true), child: const Text('Guardar')),
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ),
+      ),
+    ),
+  );
+  if (ok != true || avisos.join('|') == p.avisos.join('|')) return;
+  alEditar(CambiosPendiente(avisos: avisos));
+}
+
 Future<void> _elegirHora(BuildContext context, Pendiente p, ValueChanged<CambiosPendiente> alEditar) async {
   final inicio = await showTimePicker(
     context: context,

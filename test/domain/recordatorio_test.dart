@@ -67,4 +67,21 @@ void main() {
     expect(const AjusteRecordatorio(antelacion: Duration(hours: 24)).esPersonalizado, isFalse);
     expect(const AjusteRecordatorio(antelacion: Duration(days: 3)).esPersonalizado, isTrue);
   });
+
+  test('un pendiente con avisos propios usa esos (varios) aunque el ajuste general esté apagado', () {
+    final propio = pendienteDe('Llamar al DJ', fecha: DateTime(2026, 11, 20), hora: '17:00')
+        .copyWith(avisos: const [Duration(hours: 24), Duration(minutes: 30)]);
+    final sinPropios = pendienteDe('Flores', fecha: DateTime(2026, 11, 20));
+    final apagado = calcularRecordatorios([propio, sinPropios], 'Mateo', null, hoyDePrueba);
+    expect(apagado.map((r) => r.cuando), [DateTime(2026, 11, 19, 17), DateTime(2026, 11, 20, 16, 30)]);
+    final encendido = calcularRecordatorios([propio, sinPropios], 'Mateo', const Duration(hours: 24), hoyDePrueba);
+    expect(encendido, hasLength(3)); // los dos propios + Flores con el ajuste general
+  });
+
+  test('antelacionCorta', () {
+    expect(antelacionCorta(const Duration(hours: 48)), '48 h');
+    expect(antelacionCorta(const Duration(minutes: 5)), '5 min');
+    expect(antelacionCorta(const Duration(minutes: 90)), '1 h 30 min');
+    expect(antelacionCorta(const Duration(days: 3)), '3 días');
+  });
 }

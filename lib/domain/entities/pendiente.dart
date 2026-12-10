@@ -26,6 +26,7 @@ class Pendiente {
     this.comentarios = const [],
     this.ultimoCambio,
     this.bloqueo,
+    this.avisos = const [],
   });
 
   final String tarea;
@@ -51,6 +52,9 @@ class Pendiente {
   /// Día del último cambio del historial (null si no hay historial).
   final DateTime? ultimoCambio;
   final Bloqueo? bloqueo;
+
+  /// Recordatorios propios: cuánto antes de su fecha y hora avisa el teléfono (vacío = el ajuste general).
+  final List<Duration> avisos;
 
   /// Locales por separado: en la hoja varios van en la misma celda separados por comas («IDV, AQUA»).
   List<String> get locales => separarLocales(local);
@@ -106,6 +110,7 @@ class Pendiente {
     List<Comentario>? comentarios,
     Bloqueo? bloqueo,
     bool quitarBloqueo = false,
+    List<Duration>? avisos,
   }) =>
       Pendiente(
         tarea: tarea ?? this.tarea,
@@ -124,5 +129,6 @@ class Pendiente {
         comentarios: comentarios ?? this.comentarios,
         ultimoCambio: ultimoCambio,
         bloqueo: quitarBloqueo ? null : (bloqueo ?? this.bloqueo),
+        avisos: avisos ?? this.avisos,
       );
 }

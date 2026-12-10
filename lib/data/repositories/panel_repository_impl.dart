@@ -74,8 +74,12 @@ class PanelRepositoryImpl implements PanelRepository, PendientesEscritura, Perso
         'fecha': nuevo.fecha == null ? '' : fechaIso(nuevo.fecha!),
         'hora': nuevo.hora,
         'notas': nuevo.notas,
-        if (nuevo.pasos.isNotEmpty) 'checklist': nuevo.pasos.map((t) => {'t': t, 'ok': false}).toList(),
+        if (nuevo.pasos.isNotEmpty)
+          'checklist': [
+            for (var i = 0; i < nuevo.pasos.length; i++) {'t': nuevo.pasos[i], 'ok': nuevo.pasosHechos.contains(i)},
+          ],
         if (nuevo.etiquetas.isNotEmpty) 'etiquetas': nuevo.etiquetas,
+        if (nuevo.avisos.isNotEmpty) 'avisos': [for (final d in nuevo.avisos) d.inMinutes],
         'actor': actor.nombre,
       }));
 
@@ -124,6 +128,7 @@ class PanelRepositoryImpl implements PanelRepository, PendientesEscritura, Perso
     if (cambios.prioridad != null) c['prioridad'] = cambios.prioridad;
     if (cambios.responsables != null) c['responsables'] = cambios.responsables!.map((p) => p.nombre).toList();
     if (cambios.locales != null) c['locales'] = cambios.locales;
+    if (cambios.avisos != null) c['avisos'] = [for (final d in cambios.avisos!) d.inMinutes];
     if (cambios.checklist != null) {
       c['checklist'] = cambios.checklist!.map((p) => {'t': p.texto, 'ok': p.hecho}).toList();
     }

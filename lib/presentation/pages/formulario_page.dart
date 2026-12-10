@@ -12,6 +12,8 @@ import '../theme/tema.dart';
 import '../widgets/colores.dart';
 import '../widgets/comunes.dart';
 import '../widgets/editor_checklist.dart';
+import '../widgets/editor_recordatorios.dart';
+import 'detalle_page.dart' show pedirTexto;
 
 class FormularioPage extends StatefulWidget {
   const FormularioPage({super.key, this.fechaInicial, this.inicial, this.esCopia = false});
@@ -39,8 +41,9 @@ class _FormularioPageState extends State<FormularioPage> {
   DateTime? _fecha;
   TimeOfDay? _hora;
   bool _guardando = false;
-  List<String> _pasos = [];
+  List<ChecklistItem> _pasos = [];
   List<String> _etiquetas = [];
+  List<Duration> _avisos = [];
   final _nombrePlantilla = TextEditingController();
   Plantilla? _plantillaElegida;
 
@@ -71,8 +74,11 @@ class _FormularioPageState extends State<FormularioPage> {
     _hora = partes.length == 2 && int.tryParse(partes[0]) != null && int.tryParse(partes[1]) != null
         ? TimeOfDay(hour: int.parse(partes[0]), minute: int.parse(partes[1]))
         : null;
-    _pasos = [...n.pasos];
+    _pasos = [
+      for (var i = 0; i < n.pasos.length; i++) ChecklistItem(texto: n.pasos[i], hecho: n.pasosHechos.contains(i)),
+    ];
     _etiquetas = [...n.etiquetas];
+    _avisos = [...n.avisos];
     // Si ese valor ya no es una opción (se quitó en Ajustes), se deja el predeterminado en vez de romper el selector.
     final op = context.read<PanelNotifier>().panel?.configuracion.opciones;
     if (op != null) {
@@ -112,7 +118,7 @@ class _FormularioPageState extends State<FormularioPage> {
           responsables: _responsables.map((p) => p.nombre).toList(),
           locales: _locales,
           notas: _notas.text.trim(),
-          pasos: _pasos,
+          pasos: [for (final x in _pasos) x.texto],
           etiquetas: _etiquetas,
         ));
     _nombrePlantilla.clear();
@@ -145,8 +151,10 @@ class _FormularioPageState extends State<FormularioPage> {
       fecha: _fecha,
       hora: _hora == null ? '' : horaTexto(_hora!.hour, _hora!.minute),
       notas: _notas.text.trim(),
-      pasos: _pasos,
+      pasos: [for (final x in _pasos) x.texto],
+      pasosHechos: {for (var i = 0; i < _pasos.length; i++) if (_pasos[i].hecho) i},
       etiquetas: _etiquetas,
+      avisos: _avisos,
     ));
     if (!mounted) return;
     setState(() => _guardando = false);
@@ -230,6 +238,16 @@ class _FormularioPageState extends State<FormularioPage> {
         ),
       ),
     );
+  }
+
+  /// Responsable que no está en el personal: basta con escribir su nombre.
+  Future<void> _agregarOtraPersona() async {
+    final nombre = await pedirTexto(context, titulo: 'Otra persona', pista: 'Nombre', maxLength: 40);
+    final n = nombre?.trim().replaceAll(',', ' ') ?? '';
+    if (n.isEmpty || !mounted) return;
+    final personal = context.read<PanelNotifier>().personal;
+    // Si el nombre es de alguien del personal, se marca a esa persona.
+    setState(() => _responsables.add(personal.de(n) ?? Persona(n)));
   }
 
   Future<void> _elegirFecha() async {
@@ -344,6 +362,18 @@ class _FormularioPageState extends State<FormularioPage> {
                             selectedColor: fondoSuave(context, colorDeGrupo(p.nombre, personal)),
                             onSelected: (v) => setState(() => v ? _responsables.add(p) : _responsables.remove(p)),
                           ),
+                        // Personas de fuera del personal: se quitan con la X.
+                        for (final p in _responsables.where((r) => !personal.personas.contains(r)))
+                          InputChip(
+                            avatar: AvatarPersona(nombre: p.nombre, personal: personal, tamano: 20),
+                            label: Text(p.nombre),
+                            onDeleted: () => setState(() => _responsables.remove(p)),
+                          ),
+                        ActionChip(
+                          avatar: const Icon(Icons.person_add_alt_rounded, size: 18),
+                          label: const Text('Otra persona'),
+                          onPressed: _agregarOtraPersona,
+                        ),
                       ],
                     ),
                   ),
@@ -405,6 +435,15 @@ class _FormularioPageState extends State<FormularioPage> {
                     ),
                   ),
                   _Fila(
+                    icono: Icons.notifications_none_rounded,
+                    nombre: 'Recordatorio',
+                    child: SelectorAvisos(
+                      avisos: _avisos,
+                      conFecha: _fecha != null,
+                      alCambiar: (v) => setState(() => _avisos = v),
+                    ),
+                  ),
+                  _Fila(
                     icono: Icons.place_outlined,
                     nombre: 'Locales',
                     child: SelectorLocales(
@@ -430,8 +469,8 @@ class _FormularioPageState extends State<FormularioPage> {
                       icono: Icons.checklist_rounded, cantidad: _pasos.isEmpty ? null : _pasos.length),
                   const SizedBox(height: 4),
                   EditorChecklist(
-                    pasos: [for (final t in _pasos) ChecklistItem(texto: t, hecho: false)],
-                    alCambiar: (v) => setState(() => _pasos = [for (final x in v) x.texto]),
+                    pasos: _pasos,
+                    alCambiar: (v) => setState(() => _pasos = v),
                   ),
                   const SizedBox(height: 12),
                   const Divider(),

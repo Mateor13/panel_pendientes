@@ -34,6 +34,28 @@ String describirAntelacion(Duration d) {
   return min == 1 ? '1 minuto antes' : '$min minutos antes';
 }
 
+/// Versión corta para chips: «48 h», «30 min», «3 días».
+String antelacionCorta(Duration d) {
+  final min = d.inMinutes;
+  if (min % (60 * 24) == 0 && min >= 72 * 60) return '${min ~/ (60 * 24)} días';
+  if (min % 60 == 0) return '${min ~/ 60} h';
+  if (min > 60) return '${min ~/ 60} h ${min % 60} min';
+  return '$min min';
+}
+
+/// Recordatorios que se ofrecen para un pendiente (además de «Personalizado»).
+const avisosSugeridos = [
+  Duration(hours: 48),
+  Duration(hours: 24),
+  Duration(minutes: 30),
+  Duration(minutes: 15),
+  Duration(minutes: 10),
+  Duration(minutes: 5),
+];
+
+/// Cuántos recordatorios puede tener un pendiente (igual que en el Apps Script).
+const maximoAvisosPorPendiente = 6;
+
 /// Un aviso programado en el teléfono.
 class Recordatorio {
   const Recordatorio({required this.id, required this.titulo, required this.cuerpo, required this.cuando});
@@ -61,12 +83,13 @@ DateTime? momentoDe(Pendiente p) {
   return DateTime(f.year, f.month, f.day, h, m);
 }
 
-/// Avisos para los pendientes abiertos de [yo] con fecha: [antelacion] antes de cada uno, solo los que
-/// todavía no pasaron, ordenados y como mucho [maximo].
+/// Avisos para los pendientes abiertos de [yo] con fecha, solo los que todavía no pasaron, ordenados y como
+/// mucho [maximo]. Un pendiente con avisos propios ([Pendiente.avisos]) usa esos; los demás, [antelacion]
+/// (null = el ajuste general está apagado y solo cuentan los avisos propios).
 List<Recordatorio> calcularRecordatorios(
   List<Pendiente> pendientes,
   String yo,
-  Duration antelacion,
+  Duration? antelacion,
   DateTime ahora, {
   int maximo = maximoRecordatorios,
 }) {
@@ -75,9 +98,11 @@ List<Recordatorio> calcularRecordatorios(
     if (!p.estaAbierta || !p.perteneceA(yo)) continue;
     final momento = momentoDe(p);
     if (momento == null) continue;
-    final cuando = momento.subtract(antelacion);
-    if (!cuando.isAfter(ahora)) continue;
-    candidatos.add((p, momento, cuando));
+    final antelaciones = p.avisos.isNotEmpty ? p.avisos : [if (antelacion != null) antelacion];
+    for (final a in antelaciones) {
+      final cuando = momento.subtract(a);
+      if (cuando.isAfter(ahora)) candidatos.add((p, momento, cuando));
+    }
   }
   candidatos.sort((a, b) => a.$3.compareTo(b.$3));
   return [

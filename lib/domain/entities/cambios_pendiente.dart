@@ -23,6 +23,7 @@ class CambiosPendiente {
     this.etiquetas,
     this.bloqueo,
     this.quitarBloqueo = false,
+    this.avisos,
   });
 
   /// Nombre nuevo de la tarea.
@@ -41,6 +42,9 @@ class CambiosPendiente {
   final Bloqueo? bloqueo;
   final bool quitarBloqueo;
 
+  /// Recordatorios propios ([] = quitarlos y usar el ajuste general).
+  final List<Duration>? avisos;
+
   bool get vacio =>
       tarea == null &&
       estado == null &&
@@ -55,7 +59,8 @@ class CambiosPendiente {
       locales == null &&
       etiquetas == null &&
       bloqueo == null &&
-      !quitarBloqueo;
+      !quitarBloqueo &&
+      avisos == null;
 
   /// Cómo queda el pendiente con estos cambios (para mostrarlo antes de que responda el servidor).
   Pendiente aplicarA(Pendiente p, Personal personal) {
@@ -77,6 +82,7 @@ class CambiosPendiente {
       etiquetas: etiquetas,
       bloqueo: bloqueo,
       quitarBloqueo: quitarBloqueo,
+      avisos: avisos,
     );
   }
 }

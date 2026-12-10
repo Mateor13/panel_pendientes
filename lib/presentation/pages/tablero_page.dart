@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
@@ -32,10 +33,46 @@ class _TableroPageState extends State<TableroPage> {
   final _paginas = PageController(viewportFraction: 0.92);
   int _pagina = 0;
 
+  // Desplazamiento automático al arrastrar una tarjeta cerca del borde izquierdo o derecho.
+  final _horizontal = ScrollController();
+  final _zona = GlobalKey();
+  Timer? _auto;
+  double _velocidad = 0;
+
   @override
   void dispose() {
+    _auto?.cancel();
     _paginas.dispose();
+    _horizontal.dispose();
     super.dispose();
+  }
+
+  /// Posición (global) de la tarjeta que se arrastra; null cuando se suelta.
+  void _arrastrando(Offset? posicion) {
+    final caja = _zona.currentContext?.findRenderObject() as RenderBox?;
+    if (posicion == null || caja == null) {
+      _velocidad = 0;
+    } else {
+      const borde = 110.0;
+      final x = caja.globalToLocal(posicion).dx, w = caja.size.width;
+      _velocidad = x < borde
+          ? -(borde - x) / borde
+          : x > w - borde
+              ? (x - (w - borde)) / borde
+              : 0;
+      _velocidad = _velocidad.clamp(-1.0, 1.0);
+    }
+    if (_velocidad == 0) {
+      _auto?.cancel();
+      _auto = null;
+      return;
+    }
+    _auto ??= Timer.periodic(const Duration(milliseconds: 16), (_) {
+      if (!_horizontal.hasClients) return;
+      final p = _horizontal.position;
+      final destino = (p.pixels + _velocidad * 22).clamp(p.minScrollExtent, p.maxScrollExtent);
+      if (destino != p.pixels) _horizontal.jumpTo(destino);
+    });
   }
 
   void _irA(int i) {
@@ -142,7 +179,10 @@ class _TableroPageState extends State<TableroPage> {
                               ? math.max(280.0, math.min(340.0, (caja.maxWidth - 56) / columnas.length - 12))
                               : 290.0;
                           return Scrollbar(
+                            key: _zona,
+                            controller: _horizontal,
                             child: ListView(
+                              controller: _horizontal,
                               scrollDirection: Axis.horizontal,
                               padding: EdgeInsets.fromLTRB(amplio ? 22 : 8, 12, amplio ? 22 : 8, 12),
                               children: [
@@ -157,6 +197,7 @@ class _TableroPageState extends State<TableroPage> {
                                       aceptaSoltar: !porPersona,
                                       tactil: false,
                                       alMovida: alMovida,
+                                      alArrastrar: _arrastrando,
                                       pendientes: de(columnas[i]),
                                     ),
                                   ),
@@ -306,6 +347,7 @@ class _Columna extends StatelessWidget {
     required this.ancho,
     required this.tactil,
     required this.alMovida,
+    this.alArrastrar,
   });
 
   final String titulo;
@@ -317,6 +359,9 @@ class _Columna extends StatelessWidget {
   final double? ancho;
   final bool tactil;
   final ValueChanged<String> alMovida;
+
+  /// Posición de la tarjeta mientras se arrastra (null al soltarla).
+  final ValueChanged<Offset?>? alArrastrar;
 
   @override
   Widget build(BuildContext context) {
@@ -394,6 +439,7 @@ class _Columna extends StatelessWidget {
                           ancho: ancho == null ? null : ancho! - 16,
                           tactil: tactil,
                           alMovida: alMovida,
+                          alArrastrar: alArrastrar,
                         ),
                       ),
               ),
@@ -408,7 +454,13 @@ class _Columna extends StatelessWidget {
 
 /// Tarjeta del tablero: etiqueta de prioridad arriba, título, insignias y responsables.
 class _Tarjeta extends StatefulWidget {
-  const _Tarjeta({required this.pendiente, required this.ancho, required this.tactil, required this.alMovida});
+  const _Tarjeta({
+    required this.pendiente,
+    required this.ancho,
+    required this.tactil,
+    required this.alMovida,
+    this.alArrastrar,
+  });
 
   final Pendiente pendiente;
   final double? ancho;
@@ -416,6 +468,7 @@ class _Tarjeta extends StatefulWidget {
   /// En el teléfono no se arrastra: se mueve con el botón o manteniendo pulsada la tarjeta.
   final bool tactil;
   final ValueChanged<String> alMovida;
+  final ValueChanged<Offset?>? alArrastrar;
 
   @override
   State<_Tarjeta> createState() => _TarjetaState();
@@ -575,8 +628,22 @@ class _TarjetaState extends State<_Tarjeta> {
 
     // Con ratón se arrastra al instante; en pantallas táctiles hay que mantener pulsado (para poder desplazarse).
     return esAmplio(context)
-        ? Draggable<Pendiente>(data: p, feedback: flotante, childWhenDragging: mientras, child: contenido)
-        : LongPressDraggable<Pendiente>(data: p, feedback: flotante, childWhenDragging: mientras, child: contenido);
+        ? Draggable<Pendiente>(
+            data: p,
+            feedback: flotante,
+            childWhenDragging: mientras,
+            onDragUpdate: (d) => widget.alArrastrar?.call(d.globalPosition),
+            onDragEnd: (_) => widget.alArrastrar?.call(null),
+            child: contenido,
+          )
+        : LongPressDraggable<Pendiente>(
+            data: p,
+            feedback: flotante,
+            childWhenDragging: mientras,
+            onDragUpdate: (d) => widget.alArrastrar?.call(d.globalPosition),
+            onDragEnd: (_) => widget.alArrastrar?.call(null),
+            child: contenido,
+          );
   }
 }
 

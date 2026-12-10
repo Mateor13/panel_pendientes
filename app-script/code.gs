@@ -364,6 +364,19 @@ function limpiarTags_(arr) {
   return out;
 }
 
+// Recordatorios del pendiente: minutos de antelación (de 1 minuto a 30 días), sin repetir, de mayor a menor.
+var MAX_AVISOS = 6;
+function limpiarAvisos_(arr) {
+  if (typeof arr === 'string') arr = arr.split(',');
+  if (!Array.isArray(arr)) return [];
+  var vistos = {}, out = [];
+  arr.forEach(function (x) {
+    var m = Math.round(Number(x));
+    if (m >= 1 && m <= 43200 && !vistos[m]) { vistos[m] = 1; out.push(m); }
+  });
+  return out.sort(function (a, b) { return b - a; }).slice(0, MAX_AVISOS);
+}
+
 function limpiarBloqueo_(b) {
   if (!b || typeof b !== 'object') return null;
   var m = limpiar_(b.m, 200), q = limpiar_(b.q, 40), d = limpiar_(b.d, 200);   // d: tarea de la que depende
@@ -378,7 +391,7 @@ var HOJA_DATOS = 'PENDIENTES';
 var HOJA_COMENTARIOS = 'COMENTARIOS';
 var HOJA_HISTORIAL = 'HISTORIAL';
 var COLUMNAS = ['id', 'tarea', 'estado', 'prioridad', 'responsables', 'locales', 'fecha', 'hora', 'horaFin', 'inicio',
-  'repite', 'notas', 'etiquetas', 'checklist', 'bloqueo', 'creado', 'actualizado'];
+  'repite', 'notas', 'etiquetas', 'checklist', 'bloqueo', 'creado', 'actualizado', 'avisos'];
 var COL = {};
 COLUMNAS.forEach(function (c, i) { COL[c] = i; });
 var COLS_COMENTARIOS = ['id', 'tareaId', 'autor', 'fecha', 'texto'];
@@ -431,7 +444,8 @@ function filaATarea_(f) {
     locales: nombres_(g('locales')).join(', '), fecha: fecha ? isoDe_(fecha) : '', hora: horaNorm_(g('hora')),
     horaFin: horaNorm_(g('horaFin')), inicio: ini ? isoDe_(ini) : '', repite: RECS.indexOf(g('repite')) >= 0 ? g('repite') : '',
     notas: texto_(f[COL.notas]), tags: limpiarTags_(nombres_(g('etiquetas'))), c: limpiarLista_(listaDeCelda_(g('checklist'))),
-    blq: limpiarBloqueo_(json_(g('bloqueo'), null)), creado: g('creado'), actualizado: g('actualizado')
+    blq: limpiarBloqueo_(json_(g('bloqueo'), null)), creado: g('creado'), actualizado: g('actualizado'),
+    av: limpiarAvisos_(g('avisos'))
   };
 }
 
@@ -443,7 +457,7 @@ function tareaAFila_(t) {
   f[COL.hora] = t.hora; f[COL.horaFin] = t.horaFin; f[COL.inicio] = t.inicio; f[COL.repite] = t.repite;
   f[COL.notas] = seguro_(t.notas); f[COL.etiquetas] = t.tags.join(', ');
   f[COL.checklist] = t.c.length ? JSON.stringify(t.c) : ''; f[COL.bloqueo] = t.blq ? JSON.stringify(t.blq) : '';
-  f[COL.creado] = t.creado; f[COL.actualizado] = t.actualizado;
+  f[COL.creado] = t.creado; f[COL.actualizado] = t.actualizado; f[COL.avisos] = (t.av || []).join(',');
   return f.map(function (x) { return x == null ? '' : String(x); });
 }
 
@@ -504,7 +518,7 @@ function tareaJson_(t, comentarios) {
   return {
     id: t.id, tarea: t.tarea, estado: t.estado, responsables: t.resp, prioridad: t.prioridad, local: t.locales,
     fecha: t.fecha, hora: t.hora, horaFin: t.horaFin, notas: t.notas,
-    checklist: t.c, etiquetas: t.tags, comentarios: comentarios || [],
+    checklist: t.c, etiquetas: t.tags, comentarios: comentarios || [], avisos: t.av || [],
     ultimoCambio: String(t.actualizado || '').slice(0, 10),
     bloqueo: t.blq ? {m: t.blq.m || '', q: t.blq.q || '', d: t.blq.d || ''} : null
   };
@@ -513,20 +527,31 @@ function tareaJson_(t, comentarios) {
 // ---------- Versión del formato de PENDIENTES ----------
 // Versión 2: sin la columna "hoja" (la pestaña de origen). Al pasar a la 2, los pendientes sin nadie del
 // personal entre sus responsables reciben a la persona de su pestaña, para que sigan siendo suyos.
+// Versión 3: columna "avisos" al final (recordatorios del pendiente).
 var CLAVE_ESQUEMA = 'panel_esquema';
-var ESQUEMA = 2;
+var ESQUEMA = 3;
 
 function asegurarDatos_() {
   var props = PropertiesService.getScriptProperties();
   if (Number(props.getProperty(CLAVE_ESQUEMA)) >= ESQUEMA) return null;
   return conLock_(function () {
-    if (Number(props.getProperty(CLAVE_ESQUEMA)) >= ESQUEMA) return null;   // otra petición lo hizo
-    var r = quitarColumnaHoja_();
+    var version = Number(props.getProperty(CLAVE_ESQUEMA));
+    if (version >= ESQUEMA) return null;   // otra petición lo hizo
+    var r = version >= 2 ? null : quitarColumnaHoja_();
+    columnaAvisos_();
     hojaPlana_(HOJA_COMENTARIOS, COLS_COMENTARIOS);
     hojaPlana_(HOJA_HISTORIAL, COLS_HISTORIAL);
     props.setProperty(CLAVE_ESQUEMA, String(ESQUEMA));
     return r;
   });
+}
+
+// Pone el encabezado "avisos" en su columna (agregándola si la hoja no es tan ancha).
+function columnaAvisos_() {
+  var sh = hojaPlana_(HOJA_DATOS, COLUMNAS), n = COLUMNAS.length;
+  if (sh.getMaxColumns() < n) sh.insertColumnsAfter(sh.getMaxColumns(), n - sh.getMaxColumns());
+  sh.getRange(1, n, sh.getMaxRows(), 1).setNumberFormat('@');
+  sh.getRange(1, n).setValues([['avisos']]).setFontWeight('bold');
 }
 
 // Dueño de cada pestaña anterior: MATEO -> Mateo, EQUIPO DINAMITA -> todo el personal base, etc.
@@ -573,7 +598,7 @@ function responsablesDe_(lista) {
 /**
  * Agrega un pendiente.
  * p = {tarea, estado, prioridad, responsables: [..], locales: [..], fecha: 'yyyy-mm-dd', notas,
- *      hora, horaFin, inicio, repite, etiquetas: [..], bloqueo: {m, q, d}, checklist, actor}
+ *      hora, horaFin, inicio, repite, etiquetas: [..], bloqueo: {m, q, d}, checklist, avisos: [minutos], actor}
  */
 function agregarPendiente(p) {
   p = p || {};
@@ -602,7 +627,8 @@ function agregarPendiente(p) {
       locales: (p.locales || []).filter(function (x) { return l.locales.indexOf(x) >= 0; }).join(', '),
       fecha: fecha, hora: hora, horaFin: horaFin, inicio: inicio, repite: p.repite || '', notas: limpiarNotas_(p.notas),
       tags: limpiarTags_(p.etiquetas), c: limpiarLista_(p.checklist),
-      blq: estado === 'Bloqueada' ? limpiarBloqueo_(p.bloqueo) : null, creado: ahora, actualizado: ahora
+      blq: estado === 'Bloqueada' ? limpiarBloqueo_(p.bloqueo) : null, creado: ahora, actualizado: ahora,
+      av: limpiarAvisos_(p.avisos)
     };
     agregarFilas_(datos.sh, [tareaAFila_(t)]);
     anotar_(t.id, actor, ['Creó el pendiente'], ahora);
@@ -613,7 +639,8 @@ function agregarPendiente(p) {
 /**
  * Cambia campos de un pendiente que ya existe.
  * p = {id? | original, actor, cambios: {tarea?, estado?, prioridad?, responsables?: [..], locales?: [..],
- *      fecha?: 'yyyy-mm-dd' o '', notas?, hora?, horaFin?, inicio?, repite?, etiquetas?, bloqueo?, checklist?}}
+ *      fecha?: 'yyyy-mm-dd' o '', notas?, hora?, horaFin?, inicio?, repite?, etiquetas?, bloqueo?, checklist?,
+ *      avisos?: [minutos]}}
  * Solo se cambian los campos que vienen en "cambios". Si la tarea se repite y se marca Completada, en vez de
  * quedar cerrada se reprograma a su próxima fecha (y el checklist se reinicia).
  */
@@ -664,6 +691,7 @@ function actualizarPendiente(p) {
     if ('etiquetas' in c) t.tags = limpiarTags_(c.etiquetas);
     if ('checklist' in c) t.c = limpiarLista_(c.checklist);
     if ('bloqueo' in c) t.blq = limpiarBloqueo_(c.bloqueo);   // null = quitar
+    if ('avisos' in c) t.av = limpiarAvisos_(c.avisos);
 
     // Tarea repetitiva marcada como completada: se reprograma en vez de cerrarse.
     if (t.estado === 'Completada' && antes.estado !== 'Completada' && t.repite) {

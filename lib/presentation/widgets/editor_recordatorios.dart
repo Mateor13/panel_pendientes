@@ -49,7 +49,8 @@ class _EditorRecordatoriosState extends State<EditorRecordatorios> {
         SwitchListTile(
           contentPadding: EdgeInsets.zero,
           title: const Text('Avisarme de mis pendientes'),
-          subtitle: const Text('Los que tienen fecha y te tienen como responsable.'),
+          subtitle: const Text('Los que tienen fecha y te tienen como responsable. Un pendiente con '
+              'recordatorio propio avisa a su hora aunque esto esté apagado.'),
           value: a.activo,
           onChanged: (v) => _cambiar(a.copyWith(activo: v)),
         ),
@@ -186,6 +187,84 @@ class _DialogoPersonalizadoState extends State<_DialogoPersonalizado> {
       actions: [
         TextButton(onPressed: () => Navigator.pop(context), child: const Text('Cancelar')),
         FilledButton(onPressed: d == null ? null : () => Navigator.pop(context, d), child: const Text('Guardar')),
+      ],
+    );
+  }
+}
+
+/// Recordatorios de un pendiente: varias antelaciones a la vez (48 h, 24 h, 30 min…) y las personalizadas
+/// que se quieran («Personalizado» se puede usar varias veces).
+class SelectorAvisos extends StatelessWidget {
+  const SelectorAvisos({super.key, required this.avisos, required this.alCambiar, required this.conFecha});
+
+  final List<Duration> avisos;
+  final ValueChanged<List<Duration>> alCambiar;
+
+  /// Sin fecha el recordatorio no puede sonar: se avisa debajo.
+  final bool conFecha;
+
+  void _poner(BuildContext context, List<Duration> nuevos) {
+    // Al poner el primero en el teléfono se pide el permiso de notificaciones.
+    if (avisos.isEmpty && nuevos.isNotEmpty) context.read<RecordatoriosNotifier>().pedirPermiso();
+    alCambiar(nuevos..sort((a, b) => b.compareTo(a)));
+  }
+
+  Future<void> _personalizado(BuildContext context) async {
+    final d = await showDialog<Duration>(
+      context: context,
+      builder: (_) => const _DialogoPersonalizado(inicial: Duration(hours: 1)),
+    );
+    if (d == null || avisos.contains(d) || !context.mounted) return;
+    _poner(context, [...avisos, d]);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final esquema = Theme.of(context).colorScheme;
+    final lleno = avisos.length >= maximoAvisosPorPendiente;
+    final otros = avisos.where((d) => !avisosSugeridos.contains(d));
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Wrap(
+          spacing: 6,
+          runSpacing: 6,
+          children: [
+            for (final d in avisosSugeridos)
+              FilterChip(
+                label: Text(antelacionCorta(d)),
+                selected: avisos.contains(d),
+                onSelected: (si) {
+                  if (si && lleno) return;
+                  _poner(context, si ? [...avisos, d] : avisos.where((x) => x != d).toList());
+                },
+              ),
+            for (final d in otros)
+              InputChip(
+                avatar: Icon(Icons.tune_rounded, size: 16, color: esquema.primary),
+                label: Text(antelacionCorta(d)),
+                selected: true,
+                showCheckmark: false,
+                onDeleted: () => _poner(context, avisos.where((x) => x != d).toList()),
+              ),
+            ActionChip(
+              avatar: const Icon(Icons.add_alarm_rounded, size: 18),
+              label: const Text('Personalizado'),
+              onPressed: lleno ? null : () => _personalizado(context),
+            ),
+          ],
+        ),
+        if (avisos.isNotEmpty || !conFecha)
+          Padding(
+            padding: const EdgeInsets.only(top: 6),
+            child: Text(
+              !conFecha
+                  ? 'Ponle fecha para que suene. Sin hora se toma a las $horaSinHora:00.'
+                  : 'Avisará ${avisos.map(describirAntelacion).join(', ').replaceAll(' antes', '')} antes, '
+                      'en el teléfono de cada responsable.',
+              style: Theme.of(context).textTheme.bodySmall?.copyWith(color: esquema.onSurfaceVariant),
+            ),
+          ),
       ],
     );
   }

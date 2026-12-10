@@ -3,13 +3,14 @@ import 'package:flutter/material.dart';
 import '../../domain/entities/checklist_item.dart';
 import '../theme/tema.dart';
 
-/// Lista de pasos con casilla, botón para quitar y un campo para agregar más (Enter agrega y sigue).
+/// Lista de pasos con casilla, botones para editar y quitar, y un campo para agregar más
+/// (Enter agrega el paso y deja el campo listo para escribir el siguiente).
 class EditorChecklist extends StatefulWidget {
   const EditorChecklist({super.key, required this.pasos, required this.alCambiar, this.alAlternar});
 
   final List<ChecklistItem> pasos;
 
-  /// Se llama con la lista completa cuando se agrega o quita un paso (o se marca, si no hay [alAlternar]).
+  /// Se llama con la lista completa cuando se agrega, edita o quita un paso (o se marca, si no hay [alAlternar]).
   final ValueChanged<List<ChecklistItem>> alCambiar;
 
   /// Para marcar/desmarcar un paso con su propia acción (en el detalle se guarda al instante).
@@ -23,10 +24,15 @@ class _EditorChecklistState extends State<EditorChecklist> {
   final _nuevo = TextEditingController();
   final _foco = FocusNode();
 
+  /// Paso que se está editando (null si ninguno) y su texto.
+  int? _editando;
+  final _edicion = TextEditingController();
+
   @override
   void dispose() {
     _nuevo.dispose();
     _foco.dispose();
+    _edicion.dispose();
     super.dispose();
   }
 
@@ -49,9 +55,28 @@ class _EditorChecklistState extends State<EditorChecklist> {
     ]);
   }
 
+  void _editar(int i) {
+    _terminarEdicion();
+    _edicion.text = widget.pasos[i].texto;
+    setState(() => _editando = i);
+  }
+
+  /// Guarda el paso que se estaba editando (si quedó vacío, se deja como estaba).
+  void _terminarEdicion() {
+    final i = _editando;
+    if (i == null) return;
+    setState(() => _editando = null);
+    final texto = _edicion.text.trim();
+    if (i >= widget.pasos.length || texto.isEmpty || texto == widget.pasos[i].texto) return;
+    widget.alCambiar([
+      for (var j = 0; j < widget.pasos.length; j++) j == i ? widget.pasos[j].copyWith(texto: texto) : widget.pasos[j],
+    ]);
+  }
+
   @override
   Widget build(BuildContext context) {
     final esquema = Theme.of(context).colorScheme;
+    final estilo = Theme.of(context).textTheme.bodyLarge!;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -66,27 +91,55 @@ class _EditorChecklistState extends State<EditorChecklist> {
                   onChanged: (_) => _alternar(i),
                 ),
                 Expanded(
-                  child: InkWell(
-                    borderRadius: BorderRadius.circular(6),
-                    onTap: () => _alternar(i),
-                    child: Padding(
-                      padding: const EdgeInsets.symmetric(vertical: 8),
-                      child: AnimatedDefaultTextStyle(
-                        duration: Medidas.duracion,
-                        style: Theme.of(context).textTheme.bodyLarge!.copyWith(
-                              decoration: widget.pasos[i].hecho ? TextDecoration.lineThrough : null,
-                              color: widget.pasos[i].hecho ? esquema.onSurfaceVariant : esquema.onSurface,
+                  child: _editando == i
+                      ? TextField(
+                          controller: _edicion,
+                          autofocus: true,
+                          maxLength: 120,
+                          style: estilo,
+                          decoration: const InputDecoration(isDense: true, counterText: ''),
+                          // Con onEditingComplete el campo no pierde el foco solo; lo cierra _terminarEdicion.
+                          onEditingComplete: _terminarEdicion,
+                          onTapOutside: (_) => _terminarEdicion(),
+                        )
+                      : InkWell(
+                          borderRadius: BorderRadius.circular(6),
+                          onTap: () => _editar(i),
+                          child: Padding(
+                            padding: const EdgeInsets.symmetric(vertical: 8),
+                            child: AnimatedDefaultTextStyle(
+                              duration: Medidas.duracion,
+                              style: estilo.copyWith(
+                                decoration: widget.pasos[i].hecho ? TextDecoration.lineThrough : null,
+                                color: widget.pasos[i].hecho ? esquema.onSurfaceVariant : esquema.onSurface,
+                              ),
+                              child: Text(widget.pasos[i].texto),
                             ),
-                        child: Text(widget.pasos[i].texto),
-                      ),
-                    ),
-                  ),
+                          ),
+                        ),
                 ),
+                if (_editando == i)
+                  IconButton(
+                    tooltip: 'Guardar',
+                    visualDensity: VisualDensity.compact,
+                    icon: Icon(Icons.check_rounded, size: 18, color: esquema.primary),
+                    onPressed: _terminarEdicion,
+                  )
+                else
+                  IconButton(
+                    tooltip: 'Editar paso',
+                    visualDensity: VisualDensity.compact,
+                    icon: Icon(Icons.edit_outlined, size: 17, color: esquema.outline),
+                    onPressed: () => _editar(i),
+                  ),
                 IconButton(
                   tooltip: 'Quitar paso',
                   visualDensity: VisualDensity.compact,
                   icon: Icon(Icons.close_rounded, size: 18, color: esquema.outline),
-                  onPressed: () => widget.alCambiar([...widget.pasos]..removeAt(i)),
+                  onPressed: () {
+                    if (_editando != null) setState(() => _editando = null);
+                    widget.alCambiar([...widget.pasos]..removeAt(i));
+                  },
                 ),
               ],
             ),
@@ -98,7 +151,9 @@ class _EditorChecklistState extends State<EditorChecklist> {
             focusNode: _foco,
             maxLength: 120,
             textInputAction: TextInputAction.done,
-            onSubmitted: (_) => _agregar(),
+            // onEditingComplete (en vez de onSubmitted) evita que Enter quite el foco: se sigue escribiendo
+            // el siguiente paso sin volver a hacer clic.
+            onEditingComplete: _agregar,
             decoration: InputDecoration(
               hintText: 'Agregar un paso…',
               isDense: true,

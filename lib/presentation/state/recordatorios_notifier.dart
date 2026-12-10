@@ -47,6 +47,9 @@ class RecordatoriosNotifier extends ChangeNotifier {
     return null;
   }
 
+  /// Pide permiso para notificar (al poner un recordatorio a un pendiente). true si se puede avisar.
+  Future<bool> pedirPermiso() async => _notificador.disponible && await _notificador.pedirPermiso();
+
   /// Lo llama la pantalla principal con los pendientes actuales y quién usa la app.
   void sincronizar(List<Pendiente>? pendientes, String? yo) {
     if (identical(pendientes, _pendientes) && yo == _yo) return;
@@ -60,7 +63,8 @@ class RecordatoriosNotifier extends ChangeNotifier {
     final pendientes = _pendientes, yo = _yo;
     // Sin datos todavía no se toca lo que ya estaba programado.
     if (pendientes == null || yo == null) return;
-    final lista = _ajuste.activo ? calcularRecordatorios(pendientes, yo, _ajuste.antelacion, _reloj()) : <Recordatorio>[];
+    // Los avisos propios de cada pendiente suenan siempre; el ajuste general solo si está activado.
+    final lista = calcularRecordatorios(pendientes, yo, _ajuste.activo ? _ajuste.antelacion : null, _reloj());
     final firma = lista.map((r) => '${r.cuando.millisecondsSinceEpoch}|${r.titulo}|${r.cuerpo}').join('\n');
     if (firma == _firma) return;
     _firma = firma;

@@ -7,7 +7,7 @@ import { readFileSync } from 'node:fs';
 const codigo = readFileSync(new URL('./code.gs', import.meta.url), 'utf8');
 
 const COLUMNAS = ['id', 'tarea', 'estado', 'prioridad', 'responsables', 'locales', 'fecha', 'hora', 'horaFin', 'inicio',
-  'repite', 'notas', 'etiquetas', 'checklist', 'bloqueo', 'creado', 'actualizado'];
+  'repite', 'notas', 'etiquetas', 'checklist', 'bloqueo', 'creado', 'actualizado', 'avisos'];
 
 /** Una fila de PENDIENTES a partir de los campos que interesan (el resto vacío). */
 function fila(campos, columnas = COLUMNAS) {
@@ -26,6 +26,8 @@ function crearHoja(nombre, filas, llamadas) {
     },
     getLastColumn: () => Math.max(0, ...datos.map((f) => f.length)),
     getMaxRows: () => Math.max(datos.length, 50),
+    getMaxColumns: () => Math.max(0, ...datos.map((f) => f.length)),
+    insertColumnsAfter: () => {},
     insertRowsAfter: () => {},
     setFrozenRows: () => {},
     deleteColumn: (c) => datos.forEach((f) => f.splice(c - 1, 1)),
@@ -60,7 +62,7 @@ function cargar({ hojas: iniciales, props: propsIniciales } = {}) {
   const llamadas = { n: 0 };
   let uuid = 0;
   const correos = [];
-  const props = { panel_api_token_v1: 'tok', panel_esquema: '2', ...propsIniciales };
+  const props = { panel_api_token_v1: 'tok', panel_esquema: '3', ...propsIniciales };
   const hojas = {};
   const definicion = iniciales ?? {
     PENDIENTES: [COLUMNAS, fila({
@@ -266,7 +268,7 @@ test('pasa al formato sin "hoja": quita la columna y da sus pendientes a la pers
   assert.deepEqual(de('Sin dueño claro').responsables, []); // pestaña sin dueño conocido
   assert.ok(tareas.every((t) => !('hoja' in t)));
   assert.deepEqual(hojas.PENDIENTES.datos[0], COLUMNAS);
-  assert.equal(props.panel_esquema, '2');
+  assert.equal(props.panel_esquema, '3');
   // Se crean las pestañas que falten y no se repite.
   assert.ok(hojas.COMENTARIOS && hojas.HISTORIAL);
   hojas.PENDIENTES.datos[1][COLUMNAS.indexOf('responsables')] = '';
@@ -294,4 +296,31 @@ test('agregar persona ya no crea pestañas; el resumen manda lo sin personal a t
   assert.match(para('ana@x.com'), /Con proveedor/);
   assert.match(para('m@x.com'), /Pagar luz/);
   assert.doesNotMatch(para('ana@x.com'), /Pagar luz/); // es de Mateo
+});
+
+test('los avisos se guardan como minutos, sin repetir y de mayor a menor', () => {
+  const { post, hojas } = cargar();
+  const r = post('agregar', { tarea: 'Con aviso', responsables: ['Mateo', 'Yordy'], fecha: '2026-12-05', avisos: [30, 1440, 30, 0, 99999] });
+  assert.deepEqual(r.pendiente.avisos, [1440, 30]);
+  assert.deepEqual(r.pendiente.responsables, ['Mateo', 'Yordy']);
+  assert.equal(hojas.PENDIENTES.datos.at(-1)[COLUMNAS.indexOf('avisos')], '1440,30');
+  const a = post('actualizar', { original: 'Con aviso', cambios: { avisos: [5, 2880] } });
+  assert.deepEqual(a.pendiente.avisos, [2880, 5]);
+  assert.deepEqual(post('actualizar', { original: 'Con aviso', cambios: { avisos: [] } }).pendiente.avisos, []);
+});
+
+test('pasa a la versión 3: agrega el encabezado "avisos" sin tocar los pendientes', () => {
+  const { post, hojas, props } = cargar({
+    props: { panel_esquema: '2' },
+    hojas: {
+      PENDIENTES: [COLUMNAS.slice(0, -1), fila({ id: 'p1', tarea: 'Vieja', estado: 'En curso', responsables: 'Mateo' }).slice(0, -1)],
+      COMENTARIOS: [['id', 'tareaId', 'autor', 'fecha', 'texto']],
+      HISTORIAL: [['tareaId', 'usuario', 'fecha', 'texto']],
+    },
+  });
+  const { tareas } = post('leer', {});
+  assert.deepEqual(hojas.PENDIENTES.datos[0], COLUMNAS);
+  assert.equal(tareas[0].tarea, 'Vieja');
+  assert.deepEqual(tareas[0].avisos, []);
+  assert.equal(props.panel_esquema, '3');
 });

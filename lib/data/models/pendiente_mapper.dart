@@ -46,6 +46,11 @@ class PendienteMapper {
       comentarios: comentarios,
       ultimoCambio: parsearFechaIso('${j['ultimoCambio'] ?? ''}'),
       bloqueo: _bloqueo(j['bloqueo']),
+      avisos: [
+        if (j['avisos'] is List)
+          for (final m in j['avisos'] as List)
+            if (m is num && m > 0) Duration(minutes: m.toInt()),
+      ],
     );
   }
 
