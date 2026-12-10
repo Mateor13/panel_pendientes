@@ -39,3 +39,8 @@ skills-lock.json
 # Enlace local con el proyecto de Vercel
 .vercel/
 vercel/.vercel/
+
+# wrangler files
+.wrangler
+.dev.vars*
+!.dev.vars.example

@@ -1,13 +1,17 @@
 #!/usr/bin/env bash
-# Publica la app: valida, genera las APK firmadas y despliega en Vercel la web y las APK
+# Publica la app: valida, genera las APK firmadas y despliega la web y las APK en Cloudflare
+# (sitio principal) y en Vercel (se mantiene para las APK antiguas, que buscan ahí sus actualizaciones)
 # (apk/ultima.json: la app instalada lo consulta al abrirse y ofrece actualizarse).
 #   bash tool/publicar.sh            # todo
 #   bash tool/publicar.sh web        # solo la web (vuelve a subir las últimas APK publicadas)
 #   bash tool/publicar.sh apk        # solo las APK (reutiliza la última web compilada)
 # Antes de publicar una APK nueva, sube el número después del «+» en pubspec.yaml (version: 1.3.0+6).
-# Requisitos (una vez): `vercel login`, vercel/.vercel/project.json (enlace al proyecto, fuera de git)
+# Requisitos (una vez): `npx wrangler login`, `vercel login`, vercel/.vercel/project.json (enlace al proyecto, fuera de git)
 # y android/key.properties + android/pendientes-firma.jks para firmar la APK (fuera de git).
-# La web y la APK NO llevan el token: hablan con el intermediario de Vercel (vercel/api/panel.js).
+# La web y la APK NO llevan el token: hablan con el intermediario (vercel/nucleo.mjs), que corre en
+# cloudflare/worker.js y en vercel/api/panel.js.
+# ¿Por qué Cloudflare? Desde algunos proveedores de internet ciertas IPs de *.vercel.app no responden
+# (ERR_CONNECTION_TIMED_OUT intermitente).
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
@@ -15,7 +19,7 @@ cd "$(dirname "$0")/.."
 # "C:/Program Files/Git/api/panel" dentro de la app. Esto lo desactiva.
 export MSYS_NO_PATHCONV=1 MSYS2_ARG_CONV_EXCL='*'
 
-SITIO="${SITIO:-https://panel-pendientes-rust.vercel.app}"
+SITIO="${SITIO:-https://panel-pendientes.mateo-torres-449.workers.dev}"
 QUE="${1:-todo}"
 
 echo "▶ Validando (análisis, pruebas de la app y del intermediario)…"
@@ -110,6 +114,7 @@ fi
 rm -rf build/vercel && mkdir -p build/vercel/api
 cp -r build/web/. build/vercel/
 cp vercel/api/panel.js build/vercel/api/
+cp vercel/nucleo.mjs build/vercel/
 cp vercel/vercel.json vercel/package.json vercel/.vercelignore build/vercel/
 cp -r vercel/.vercel build/vercel/
 if [ -f "$OTA/apk/ultima.json" ]; then
@@ -122,6 +127,14 @@ MB=$(du -sm build/vercel | cut -f1)
 if [ "$MB" -gt 95 ]; then
   echo "✖ El despliegue pesa $MB MB y el plan gratuito de Vercel admite unos 100 MB por subida."; exit 1
 fi
+# Cloudflare: los mismos archivos (sin los de Vercel) más _headers; cloudflare/wrangler.jsonc los toma de aquí.
+rm -rf build/cloudflare && mkdir -p build/cloudflare
+cp -r build/web/. build/cloudflare/
+[ -d build/vercel/apk ] && cp -r build/vercel/apk build/cloudflare/
+cp cloudflare/_headers build/cloudflare/
+sin_secretos build/cloudflare
+echo "▶ Desplegando en Cloudflare…"
+(cd cloudflare && npx -y wrangler@4 deploy >/dev/null)
 echo "▶ Desplegando en Vercel ($MB MB)…"
 (cd build/vercel && vercel deploy --prod --yes >/dev/null)
 rm -f build/vercel/.env*

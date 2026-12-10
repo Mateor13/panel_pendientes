@@ -53,3 +53,14 @@ test('rechaza acciones desconocidas y métodos que no son POST', async () => {
   const g = await llamar(undefined, 'GET');
   assert.equal(g.code, 405);
 });
+
+test('el Worker de Cloudflare responde igual', async () => {
+  const { default: worker } = await import('../cloudflare/worker.js');
+  globalThis.fetch = async () => ({ text: async () => '{"ok":true,"resultado":2}' });
+  const env = { PANEL_URL: 'https://panel.falso/exec', PANEL_TOKEN: 't', CLAVE_EQUIPO: 'clave-del-equipo' };
+  const pedir = (method, body) => worker.fetch(new Request('https://x/api/panel', { method, body }), env);
+  const r = await pedir('POST', JSON.stringify({ token: 'clave-del-equipo', accion: 'leer' }));
+  assert.equal((await r.json()).resultado, 2);
+  assert.equal(r.headers.get('Cache-Control'), 'no-store');
+  assert.equal((await pedir('GET')).status, 405);
+});

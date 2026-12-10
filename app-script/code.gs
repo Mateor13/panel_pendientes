@@ -837,7 +837,7 @@ function bloque_(titulo, lista, color) {
   return '<h3 style="margin:18px 0 6px;font-size:14px;color:' + color + '">' + esc_(titulo) + ' (' + lista.length + ')</h3><ul style="margin:0;padding-left:18px">' + lista.map(lineaTarea_).join('') + '</ul>';
 }
 
-var URL_APP = 'https://panel-pendientes-rust.vercel.app';
+var URL_APP = 'https://panel-pendientes.mateo-torres-449.workers.dev';
 
 function marco_(titulo, cuerpo) {
   return '<div style="font-family:Arial,Helvetica,sans-serif;max-width:560px;margin:0 auto;color:#111827">' +

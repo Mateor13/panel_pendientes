@@ -47,7 +47,7 @@ Al abrir la app aparece **¿Quién eres?** con el personal registrado en el pane
 
 ## Publicación: web en Vercel y APK
 
-- **Web:** https://panel-pendientes-rust.vercel.app (proyecto `panel-pendientes` en Vercel).
+- **Web:** https://panel-pendientes.mateo-torres-449.workers.dev (Cloudflare, `cloudflare/`). Se publica también en https://panel-pendientes-rust.vercel.app para las APK antiguas: desde algunos proveedores ciertas IPs de `*.vercel.app` no responden.
 - **Intermediario** (`vercel/api/panel.js`): la web y la APK no llevan la URL `/exec` ni el token. Hablan con
   `/api/panel`, que comprueba la **clave de equipo** y reenvía al panel con el token. URL, token y clave viven en las
   variables de entorno de Vercel (`PANEL_URL`, `PANEL_TOKEN`, `CLAVE_EQUIPO`, marcadas como sensibles).
